@@ -4,9 +4,10 @@
 //     Chrome PDFs and keeps the files. Signed in to Firebase, this page also syncs those files with the cloud.
 //   web (GitHub Pages and the installed app): Firestore plus the engine running in this browser (lib/cloud-api.mjs).
 // Firebase (Google sign-in, Firestore) is the only service her data goes to. No keys are read here.
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, webAuthDomain } from './firebase-config.js';
 import { makeCloud } from './lib/cloud-api.mjs';
-import { makeGetJSON } from './lib/http.mjs';
+import { makeGetJSON, pool } from './lib/http.mjs';
+import { inboxQuery, fromGmail, sortInbox } from './lib/inbox-core.mjs';
 import { fromDoc, renderHTML, renderText, buildDocx } from './lib/resume-core.mjs';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0';
@@ -166,7 +167,9 @@ async function startFirebase() {
   if (firebaseConfig.__fake && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return startFake();
   try {
     const [appMod, A, F] = await Promise.all([import(`${FB}/firebase-app.js`), import(`${FB}/firebase-auth.js`), import(`${FB}/firebase-firestore.js`)]);
-    const app = appMod.initializeApp(firebaseConfig);
+    // Sign-in finishes on the page's own domain when the helper is hosted there (see firebase-config.js).
+    const onOwnDomain = webAuthDomain && location.host === webAuthDomain;
+    const app = appMod.initializeApp(onOwnDomain ? { ...firebaseConfig, authDomain: webAuthDomain } : firebaseConfig);
     const auth = A.getAuth(app);
     const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
     fb = { A, F, auth, db };
@@ -177,7 +180,14 @@ async function startFirebase() {
     drawAccount();
     return;
   }
-  fb.A.getRedirectResult(fb.auth).catch((e) => note(`Sign-in didn't finish: ${e.message}`, true));
+  fb.A.getRedirectResult(fb.auth).then((res) => {
+    // Back from "Connect Gmail" on an iPhone home-screen app (a full-page redirect): keep the Gmail access in memory.
+    if (res && sessionStorage.getItem('jf-gmail-pending')) {
+      sessionStorage.removeItem('jf-gmail-pending');
+      const c = fb.A.GoogleAuthProvider.credentialFromResult(res);
+      if (c?.accessToken) { gmail.token = c.accessToken; gmail.until = Date.now() + 55 * 60e3; location.hash = '#/inbox'; }
+    }
+  }).catch((e) => note(`Sign-in didn't finish: ${e.message}`, true));
   const defaults = await loadDefaults();
   fb.A.onAuthStateChanged(fb.auth, (u) => afterAuth(u, () => adapter(fb.F, fb.db), defaults));
 }
@@ -217,6 +227,11 @@ async function startFake() {
   const store = makeStore();
   for (const [path, data] of Object.entries(seed.docs)) store.docs.set(path, data);
   window.__fakeStore = store;
+  // Pretend Gmail for the local preview: the seed's sample messages, in the Gmail API's shape.
+  window.__fakeGmail = async (path) => {
+    if (path.startsWith('messages?')) return { messages: (seed.gmail || []).map((m) => ({ id: m.id, threadId: m.threadId })) };
+    return (seed.gmail || []).find((m) => path.startsWith(`messages/${m.id}?`));
+  };
   const fakeUser = { displayName: seed.user?.displayName || 'Test Person', email: seed.user?.email || 'test@example.com', photoURL: '' };
   fb = { fake: true, signIn: () => afterAuth(fakeUser, () => makeFakeDb(store, { device }), defaults), signOut: () => afterAuth(null, null, defaults) };
   afterAuth(null, null, defaults);
@@ -234,7 +249,55 @@ async function signIn() {
     if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) note(`Sign-in didn't work: ${e.message}`, true);
   }
 }
-async function signOut() { if (fb?.fake) return fb.signOut(); if (fb) await fb.A.signOut(fb.auth); }
+async function signOut() { gmail.token = null; if (fb?.fake) return fb.signOut(); if (fb) await fb.A.signOut(fb.auth); }
+
+// ---------- Responses hub: her Gmail, read-only, in this browser ----------
+// The access Google gives lasts about an hour and lives only in this page's memory: nothing from her inbox is
+// saved, and no key is kept. Only the ids of messages she marks done sync (inbox/done).
+const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const gmail = { token: null, until: 0 };
+const gmailReady = () => !!gmail.token && Date.now() < gmail.until;
+async function connectGmail() {
+  if (fb?.fake) { gmail.token = 'fake'; gmail.until = Date.now() + 55 * 60e3; return true; }
+  if (!fb || !user) throw new Error('Sign in first.');
+  const provider = new fb.A.GoogleAuthProvider();
+  provider.addScope(GMAIL_SCOPE);
+  provider.setCustomParameters({ login_hint: user.email || '', include_granted_scopes: 'true' });
+  if (navigator.standalone === true) { sessionStorage.setItem('jf-gmail-pending', '1'); await fb.A.reauthenticateWithRedirect(user, provider); return false; }
+  try {
+    const res = await fb.A.reauthenticateWithPopup(user, provider);
+    const c = fb.A.GoogleAuthProvider.credentialFromResult(res);
+    if (!c?.accessToken) throw new Error('Google gave no Gmail access.');
+    gmail.token = c.accessToken; gmail.until = Date.now() + 55 * 60e3;
+    return true;
+  } catch (e) {
+    if (e.code === 'auth/popup-blocked') { sessionStorage.setItem('jf-gmail-pending', '1'); await fb.A.reauthenticateWithRedirect(user, provider); return false; }
+    if (e.code === 'auth/user-mismatch') throw new Error('Choose the same Google account you signed in with.');
+    throw e;
+  }
+}
+async function gmailGet(path) {
+  if (fb?.fake) return window.__fakeGmail(path);
+  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, { headers: { Authorization: `Bearer ${gmail.token}` } });
+  if (r.status === 401) { gmail.token = null; throw Object.assign(new Error('Gmail access ran out (it lasts an hour). Connect again.'), { reconnect: true }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || `Gmail answered ${r.status}`);
+  return j;
+}
+async function checkInbox() {
+  if (!cloud) throw new Error('Sign in to the cloud first.');
+  if (!gmailReady()) throw Object.assign(new Error('Connect Gmail first.'), { reconnect: true });
+  const { roles, done } = await cloud.call('/api/inbox/roles');
+  const list = await gmailGet(`messages?maxResults=60&q=${encodeURIComponent(inboxQuery(roles))}`);
+  const ids = (list.messages || []).map((m) => m.id);
+  const msgs = await pool(ids, 6, (id) => gmailGet(`messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`));
+  return { ...sortInbox(msgs.map(fromGmail), roles, new Set(done)), checkedAt: new Date().toISOString(), account: me.email };
+}
+const inbox = {
+  ready: gmailReady, connect: connectGmail, check: checkInbox,
+  markDone: (id, done = true) => cloud.call('/api/inbox/done', { id, done }),
+  minutesLeft: () => (gmailReady() ? Math.round((gmail.until - Date.now()) / 60e3) : 0),
+};
 
 // ---------- desktop sync loop ----------
 let syncTimer = null, syncing = false, again = false;
@@ -366,6 +429,7 @@ window.DATA = {
   syncNow: () => scheduleSync(0), cloud: () => cloud,
   // The web screens need the cloud; until then (signed out, loading, private) the sign-in screen stays up.
   isReady: () => DOOR === 'desktop' || !!cloud,
+  inbox,
   showGate: () => gate(...lastGate),
 };
 boot();

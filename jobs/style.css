@@ -161,6 +161,14 @@ details.more-sec > summary h2::after { content: " ▾"; color: var(--muted); fon
 .seg span.off { padding: 10px 18px; color: var(--muted); font-weight: 700; opacity: .45; cursor: not-allowed; }
 a.chip.people { text-decoration: none; color: var(--pink-ink); background: var(--pink-softer); border-color: var(--pink-soft); white-space: normal; }
 a.chip.people:hover { background: var(--pink-soft); }
+.card.mail { padding: 14px 16px; margin: 10px 0; }
+.card.mail.done { opacity: .6; }
+.mail-subj { font-weight: 700; margin: 2px 0; overflow-wrap: anywhere; }
+.mail-snip { overflow-wrap: anywhere; }
+.mail-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.card.mail .chip { white-space: normal; }
+button.chip { cursor: pointer; font: inherit; font-size: 13.5px; }
+@media (max-width: 560px) { .card.mail > .row { flex-direction: column; } .mail-acts { flex-direction: row; } }
 .add-form label { display: block; font-weight: 600; }
 .add-form label .text, .add-form label select { margin-top: 4px; width: 100%; }
 .add-form textarea { width: 100%; min-height: 160px; margin-top: 8px; }

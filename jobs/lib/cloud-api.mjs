@@ -19,12 +19,12 @@ import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RU
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
 const DONE = ['applied', 'interview', 'offer'];
 const FORMATS = ['pdf', 'docx', 'txt'];
-const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual'];
+const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual', 'inbox'];
 const stampOf = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON, neutralDefaults = null, neutralCompanies = null, onChange = () => {} }) {
   const M = {
-    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(),
+    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(), inbox: new Map(),
   };
   const loaded = new Set();
   const runJobs = new Map(); // stamp -> roles (a run never changes once written)
@@ -337,6 +337,27 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       return { ok: true, count: open() };
     },
     'POST /api/hunt': () => ({ ok: true, started: startHunt(), running: true }),
+    // Responses hub: her roles to match replies against (latest run, roles she added, tracker), and the ids she marked done.
+    'GET /api/inbox/roles': async () => {
+      const status = trackerIndex(trackerRows());
+      const st = latestStamp();
+      const runRoles = st ? (await jobsOf(st)).map((j) => ({ id: j.id, company: j.company, title: j.title, stamp: st })) : [];
+      const added = manualRoles().map((j) => ({ id: j.id, company: j.company, title: j.title, stamp: 'manual', manual: true }));
+      const have = new Set([...runRoles, ...added].map((r) => r.id));
+      const others = trackerRows().filter((r) => !have.has(r.job_id)).map((r) => ({ id: r.job_id, company: r.company, title: r.title, stamp: null }));
+      const roles = [...added, ...runRoles, ...others].map((r) => ({ ...r, status: status({ id: r.id, key: jobKey(r) }) || 'new' }));
+      return { roles, done: M.inbox.get('done')?.ids || [] };
+    },
+    'POST /api/inbox/done': async ({ body }) => {
+      const id = String(body?.id || '');
+      if (!/^[\w-]{6,40}$/.test(id)) throw new CloudError('bad message id');
+      const ids = new Set(M.inbox.get('done')?.ids || []);
+      if (body.done === false) ids.delete(id); else ids.add(id);
+      const data = { ids: [...ids].slice(-2000), ...touch() };
+      await db.set('inbox/done', data);
+      M.inbox.set('done', data);
+      return { ok: true, done: body.done !== false };
+    },
     // A role she found elsewhere. A Greenhouse, Lever or Ashby job link (and only those) is read through the board's JSON.
     'POST /api/manual/add': async ({ body }) => {
       const errors = checkInput(body);

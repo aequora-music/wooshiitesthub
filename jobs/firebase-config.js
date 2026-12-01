@@ -9,3 +9,7 @@ export const firebaseConfig = {
   messagingSenderId: '949590539392',
   appId: '1:949590539392:web:36de5bbc9774ed22c9ba65',
 };
+// On the web version, Google sign-in finishes on this domain: Firebase's sign-in helper is hosted at
+// https://aequora-music.github.io/__/auth/ (Alex's hub repo), because iPhone home-screen apps, Safari and Brave
+// wall off firebaseapp.com's storage. The desktop app (localhost) keeps the authDomain above.
+export const webAuthDomain = 'aequora-music.github.io';

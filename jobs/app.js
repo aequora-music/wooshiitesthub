@@ -64,7 +64,7 @@ function renderSavebar() {
 }
 
 // ---------- router ----------
-const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes, add };
+const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes, add, inbox };
 async function route() {
   if (window.DATA && !window.DATA.isReady()) return window.DATA.showGate(); // web, not signed in yet
   const [r, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
@@ -766,6 +766,56 @@ async function manual() {
   await loadSettings();
   view.innerHTML = `<div class="narrow"><h1>Search by hand</h1><p class="muted">These sites can't be read by a tool (their rules don't allow it), so open them yourself. Each link is already set to LA and the newest postings.</p>
     <div class="card"><div class="list-rows">${S.saved.manualSearches.map((m) => `<a class="list-row" style="grid-template-columns:auto 1fr auto;text-decoration:none;color:inherit" href="${esc(m.url)}" target="_blank" rel="noopener"><span>🔗</span><span>${esc(m.label)}</span><span class="muted">↗</span></a>`).join('')}</div></div></div>`;
+}
+
+// ---------- 📬 Responses: replies from employers in her Gmail (read-only, in this browser) ----------
+async function inbox() {
+  const D = window.DATA, I = D.inbox;
+  const cloudOn = D.door === 'web' || D.state.cloud === 'on';
+  const r = S.inboxResult;
+  const ago = (iso) => { const h = (Date.now() - Date.parse(iso)) / 3.6e6; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+  const gmailLink = (m) => `https://mail.google.com/mail/?authuser=${enc(r?.account || '')}#all/${enc(m.threadId)}`;
+  const item = (m) => `<div class="card mail ${m.done ? 'done' : ''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+      <div style="min-width:0"><div class="small muted">${esc(m.fromName)} · ${esc(ago(m.date))}</div><div class="mail-subj">${esc(m.subject)}</div>
+        <div class="small muted mail-snip">${esc(m.snippet)}</div>
+        <div class="chips" style="margin-top:6px">${m.roles.map((x) => (x.stamp ? `<a class="chip lav" href="#/job/${enc(x.stamp)}/${enc(x.id)}/tracker">${esc(x.title)} · ${esc(x.company)}</a>` : `<span class="chip">${esc(x.title)} · ${esc(x.company)}</span>`)
+          + (x.stamp && { offer: 'offer', interview: 'interview' }[m.kind] && x.status !== m.kind ? `<button class="chip ok" data-setstatus="${esc(x.stamp)}|${esc(x.id)}|${m.kind}">Mark ${m.kind}</button>` : '')).join('')}</div></div>
+      <div class="mail-acts"><a class="btn ghost small" href="${esc(gmailLink(m))}" target="_blank" rel="noopener">Open ↗</a>
+        <button class="btn ${m.done ? 'ghost' : 'soft'} small" data-done="${esc(m.id)}" data-on="${m.done ? '0' : '1'}">${m.done ? 'Undo' : '✓ Done'}</button></div></div></div>`;
+  const showDone = S.inboxShowDone;
+  const body = !r ? '' : r.total ? r.groups.filter((g) => g.items.some((m) => showDone || !m.done)).map((g) => `<h2>${g.label} <small>${g.items.filter((m) => !m.done).length} new · ${g.items.length} in all</small></h2>${g.items.filter((m) => showDone || !m.done).map(item).join('')}`).join('')
+    + (r.open ? '' : '<p class="empty">All caught up. 🌸</p>') : '<div class="card empty"><div class="big">🌷</div>No replies from employers in the last 60 days.</div>';
+  view.innerHTML = `<div class="narrow"><h1>📬 Responses</h1>
+    <p class="muted">Replies from employers and their hiring systems, in one place, so you don't have to keep checking email. Read-only: it never sends, deletes or changes anything in your mail, and nothing from your emails is saved; only your "done" marks sync.</p>
+    ${cloudOn ? '' : '<div class="note">Sign in to sync (top right) to use Responses here.</div>'}
+    <div class="card"><div class="row" style="justify-content:space-between">
+      <div>${I.ready() ? `<span class="chip ok">✓ Gmail connected · ${I.minutesLeft()} min left</span>` : '<span class="chip">Gmail not connected on this device</span>'}
+        ${r ? `<div class="small muted" style="margin-top:6px">Checked ${esc(ago(r.checkedAt))}: ${r.total} messages from the last 60 days; ${r.open} not done. ${['offer', 'interview', 'assessment', 'other', 'received', 'rejected'].map((k) => r.counts[k]).join(' + ')} = ${r.total}.</div>` : ''}</div>
+      <div class="row">${I.ready() ? '' : '<button class="btn soft" id="ib-connect">Connect Gmail</button>'}<button class="btn" id="ib-check" ${cloudOn ? '' : 'disabled'}>↻ Check for responses</button></div></div>
+      <label class="check small" style="margin-top:10px"><input type="checkbox" id="ib-done" ${showDone ? 'checked' : ''}> show done</label>
+      <div class="hint">Looks at the last 60 days: mail from hiring systems (Greenhouse, Lever, Workday and others), job words in the subject, and the companies you marked interested, applied or interview. Google lets the browser read for an hour at a time, so it asks again after that.</div></div>
+    <div id="ib-out">${body}</div></div>`;
+  const run = async () => {
+    const b = $('#ib-check'); b.disabled = true; b.textContent = 'Checking…';
+    try {
+      if (!I.ready()) { const ok = await I.connect(); if (!ok) return; }
+      S.inboxResult = await I.check();
+      toast(S.inboxResult.open ? `${S.inboxResult.open} response${S.inboxResult.open > 1 ? 's' : ''} to look at 📬` : 'Nothing new 🌙');
+      inbox();
+    } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = '↻ Check for responses'; if (e.reconnect) inbox(); }
+  };
+  $('#ib-check').onclick = run;
+  if ($('#ib-connect')) $('#ib-connect').onclick = async () => { try { if (await I.connect()) run(); } catch (e) { toast(e.message, true); } };
+  $('#ib-done').onchange = (e) => { S.inboxShowDone = e.target.checked; inbox(); };
+  $('#ib-out').onclick = async (e) => {
+    const d = e.target.closest('[data-done]'), st = e.target.closest('[data-setstatus]');
+    try {
+      if (d) { const on = d.dataset.on === '1'; await I.markDone(d.dataset.done, on); const m = S.inboxResult.items.find((x) => x.id === d.dataset.done); m.done = on; S.inboxResult.open += on ? -1 : 1; inbox(); }
+      if (st) { const [stamp, id, status] = st.dataset.setstatus.split('|'); await api('/api/tracker', { stamp, id, status }); for (const m of S.inboxResult.items) for (const x of m.roles) if (x.id === id) x.status = status; toast(`Marked ${status} 📌`); inbox(); }
+    } catch (err) { toast(err.message, true); }
+  };
+  // Opening the page checks at once while Gmail is still connected.
+  if (I.ready() && cloudOn && (!r || Date.now() - Date.parse(r.checkedAt) > 5 * 60e3)) run();
 }
 
 // ---------- add a role she found elsewhere ----------
