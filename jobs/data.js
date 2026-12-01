@@ -384,6 +384,8 @@ function refreshSoon() {
   refreshTimer = setTimeout(() => {
     const a = document.activeElement;
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return refreshSoon();
+    // A search's progress or its "Done!" box is on screen: leave it (it updates itself).
+    if (document.querySelector('#progress .steps, #progress .done-box')) return;
     if (/^#\/?(home|jobs|job|resumes|runs)?(\/|$)/.test(location.hash || '#/home') && !/#\/?tailor/.test(location.hash)) window.APP?.refresh();
   }, 700);
 }
