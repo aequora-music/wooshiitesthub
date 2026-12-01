@@ -732,7 +732,8 @@ async function manual() {
 
 // ---------- top bar ----------
 $('#night').onclick = () => { const on = document.documentElement.classList.toggle('night'); localStorage.setItem('night', on ? '1' : '0'); };
-$('#quit').onclick = async () => {
+// Close app: desktop only (the web build has no such button).
+if ($('#quit')) $('#quit').onclick = async () => {
   if (dirty() && !confirm('You have unsaved preferences. Close anyway?')) return;
   if (!confirm('Close the job finder? (Double-click app.cmd to open it again.)')) return;
   await api('/api/quit', {}).catch(() => {});

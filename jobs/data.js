@@ -168,7 +168,7 @@ async function startFirebase() {
     const [appMod, A, F] = await Promise.all([import(`${FB}/firebase-app.js`), import(`${FB}/firebase-auth.js`), import(`${FB}/firebase-firestore.js`)]);
     const app = appMod.initializeApp(firebaseConfig);
     const auth = A.getAuth(app);
-    const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+    const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
     fb = { A, F, auth, db };
   } catch (e) {
     console.warn(e);
@@ -319,6 +319,8 @@ async function install() {
 }
 
 function boot() {
+  // Firebase sign-in allows localhost, not 127.0.0.1: same server, the address it accepts.
+  if (DOOR === 'desktop' && firebaseConfig && location.hostname === '127.0.0.1') { location.replace(location.href.replace('//127.0.0.1', '//localhost')); return; }
   if (DOOR === 'web') {
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; drawInstall(); });
     window.addEventListener('appinstalled', () => { installEvt = null; drawInstall(); note('Installed 🌸 Open it from your apps.'); });
