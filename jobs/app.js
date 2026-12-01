@@ -64,7 +64,7 @@ function renderSavebar() {
 }
 
 // ---------- router ----------
-const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes };
+const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes, add };
 async function route() {
   if (window.DATA && !window.DATA.isReady()) return window.DATA.showGate(); // web, not signed in yet
   const [r, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
@@ -170,6 +170,7 @@ function chipsFor(j, firstRun) {
   return [
     j.isNew && !firstRun ? '<span class="chip new">new</span>' : '',
     j.status !== 'new' ? `<span class="chip status">${STATUS_ICON[j.status] || ''} ${esc(j.status)}</span>` : '',
+    j.manual ? `<span class="chip lav">➕ added by you${j.from ? ` · ${esc(j.from)}` : ''}</span>` : '',
     j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
@@ -181,20 +182,34 @@ function metaFor(j) {
   return `<span>📍 <b>${esc(j.locLabel)}</b> ${esc(j.locText)}${j.workplace && j.workplace !== 'unknown' ? ` · ${esc(j.workplace)}` : ''}</span>
     <span>💰 ${j.pay ? `<b>${esc(j.pay)}</b>` : 'pay not listed'}</span><span>🕒 ${esc(j.ageBasis)} ${esc(j.ageText)} ago</span>${j.years != null ? `<span>🎓 asks ${j.years}+ yrs</span>` : ''}`;
 }
+// The score bubble; a role she added without posting text isn't scored.
+const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : `<div class="bubble">${j.score}<small>score</small></div>`);
+// "Added by you: 5 (LinkedIn 3, referral 2)" and the button that adds one.
+function addedLine(a) {
+  const c = a?.counts;
+  return `<div class="row added-line" style="margin-top:12px"><a class="btn soft small" href="#/add">➕ Add a role I found elsewhere</a>
+    ${c?.total ? `<span class="muted small">Added by you: <b>${c.total}</b> (${c.bySource.map(([s, n]) => `${esc(s)} ${n}`).join(', ')})</span>` : ''}</div>`;
+}
 function cardHTML(j, run) {
-  return `<a class="jcard t-${j.tier}" href="#/job/${enc(run.stamp)}/${enc(j.id)}"><div class="bubble">${j.score}<small>score</small></div>
+  return `<a class="jcard t-${j.tier}" href="#/job/${enc(run.stamp)}/${enc(j.id)}">${bubble(j)}
     <div class="ttl">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
     <div class="meta">${metaFor(j)}</div><div class="chips">${chipsFor(j, run.firstRun)}</div><span class="chev">›</span></a>`;
 }
 async function jobs(stamp) {
   const r = await api(`/api/run${stamp ? `?stamp=${enc(stamp)}` : ''}`);
-  if (!r.run) { view.innerHTML = `<div class="card empty"><div class="big">🌷</div><p>No runs yet.</p><a class="btn" href="#/home">Go find some jobs</a></div>`; return; }
+  S.added = r.added || { roles: [], counts: { total: 0, bySource: [] } };
+  if (!r.run) {
+    view.innerHTML = `<div class="card empty"><div class="big">🌷</div><p>No runs yet.</p><a class="btn" href="#/home">Go find some jobs</a></div>${addedLine(S.added)}
+      ${S.added.roles.length ? `<h2>Added by you <small>${S.added.roles.length}</small></h2><div class="cards">${S.added.roles.map((j) => cardHTML(j, { stamp: 'manual', firstRun: true })).join('')}</div>` : ''}`;
+    return;
+  }
   const run = S.run = r.run;
   const f = S.filters;
   view.innerHTML = `<h1>My jobs</h1>
     <div class="muted">Run of ${esc(when(run.runAt))}${run.where === 'web' ? ' · in a browser, boards only' : ''}${run.latest ? '' : ' (an earlier run)'} · ${run.jobs.length} roles · <a href="#/runs">other runs</a></div>
     ${run.legacy ? '<div class="note" style="margin-top:12px">This run was made before the app, so the posting text wasn\'t saved. Press Find my jobs for a run with everything.</div>' : ''}
     <div class="card" style="margin-top:14px">${countsHTML(run.tiers, run.jobs.length)}${summaryHTML(run.summary)}</div>
+    ${addedLine(S.added)}
     <div class="filters">
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
       <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
@@ -240,6 +255,10 @@ function renderList() {
     html += key === 'more' ? `<details class="more-sec"><summary>${head}</summary>${body}</details>` : head + body;
   }
   if (hiddenSkip && !f.skip) html += `<p class="small muted">${hiddenSkip} role${hiddenSkip > 1 ? 's' : ''} you marked skip ${hiddenSkip > 1 ? 'are' : 'is'} hidden.</p>`;
+  // Roles she added by hand (found on LinkedIn, Indeed, a referral…): the same search and applied/skip switches.
+  const mine = (S.added?.roles || []).filter((j) => (f.done || !DONE.includes(j.status)) && (f.skip || j.status !== 'skip')
+    && (!q || `${j.title} ${j.company} ${j.from || ''} ${j.locText}`.toLowerCase().includes(q)));
+  if (S.added?.roles?.length) html += `<h2>Added by you <small>${mine.length} · roles you found elsewhere</small></h2>${mine.length ? `<div class="cards">${mine.map((j) => cardHTML(j, { stamp: 'manual', firstRun: true })).join('')}</div>` : '<p class="empty">None to show with these filters.</p>'}`;
   $('#out').innerHTML = html;
 }
 
@@ -249,18 +268,35 @@ async function job(stamp, id, tab = 'posting') {
   if (!S.jobData || S.jobData.key !== key) S.jobData = { key, ...(await api(`/api/job?stamp=${enc(stamp)}&id=${enc(id)}`)) };
   const r = S.jobData, j = r.job;
   const tabs = [['posting', '📄 Posting'], ['why', '💡 Why this score'], ['prep', '📝 Prep'], ['tailor', '✂️ Tailor resume'], ['tracker', '📌 Tracker']];
-  view.innerHTML = `<a class="back" href="#/jobs/${enc(stamp)}">← Back to my jobs</a>
+  // A role she added without posting text: only Tracker and Tailor.
+  const off = (k) => j.manual && !j.scored && ['posting', 'why', 'prep'].includes(k);
+  if (off(tab)) tab = 'tracker';
+  view.innerHTML = `<a class="back" href="${stamp === 'manual' ? '#/jobs' : `#/jobs/${enc(stamp)}`}">← Back to my jobs</a>
     <div class="job-head t-${j.tier}"><div><h1>${esc(j.title)}</h1><div class="muted" style="font-size:19px">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
       <div class="meta">${metaFor(j)}</div>
       <div class="row"><a class="btn" href="${esc(j.apply)}" target="_blank" rel="noopener">Open the apply page ↗</a><a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Posting ↗</a>
       <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span></div></div>
-      <div class="bubble">${j.score}<small>score</small></div></div>
-    <nav class="seg">${tabs.map(([k, l]) => `<a href="${k === 'tailor' ? `#/tailor/${enc(stamp)}/${enc(id)}` : `#/job/${enc(stamp)}/${enc(id)}/${k}`}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
+      ${bubble(j)}</div>
+    ${j.manual ? `<div class="note" style="margin:10px 0">➕ You added this role${j.from ? ` (found on ${esc(j.from)})` : ''}. ${j.scored ? `Scored from ${j.textFrom === 'board' ? "the board's own posting" : 'the text you pasted'}.` : 'No posting text, so it isn\'t scored: Tracker and Tailor work; Posting, Why and Prep need the text.'}</div>` : ''}
+    <nav class="seg">${tabs.map(([k, l]) => (off(k) ? `<span class="off" title="Needs the posting text">${l}</span>` : `<a href="${k === 'tailor' ? `#/tailor/${enc(stamp)}/${enc(id)}` : `#/job/${enc(stamp)}/${enc(id)}/${k}`}" class="${k === tab ? 'on' : ''}">${l}</a>`)).join('')}</nav>
     <div id="tab"></div>`;
   const Tab = { posting: postingTab, why: whyTab, prep: prepTab, tracker: trackerTab }[tab] || postingTab;
   $('#tab').innerHTML = (tab === 'prep' ? tailorCTA(stamp, r) : '') + Tab(r);
   if (tab === 'tracker') bindTracker(stamp, r);
   if (tab === 'prep') bindPrep(stamp, r);
+  $('#tab').insertAdjacentHTML('afterend', peopleCard(j.company, r.people));
+}
+
+// "People at <company>": LinkedIn searches she opens herself (links built by lib/people-core.mjs).
+function peopleCard(company, links = []) {
+  if (!links?.length) return '';
+  const grp = (g, title) => {
+    const l = links.filter((x) => x.group === g);
+    return l.length ? `<p class="small muted" style="margin:10px 0 4px"><b>${title}</b></p><div class="chips">${l.map((x) => `<a class="chip people" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join('')}</div>` : '';
+  };
+  return `<div class="card people-card" style="margin-top:16px"><h3>🤝 People at ${esc(company)}</h3>
+    <p class="hint" style="margin-top:0">LinkedIn searches that open in your browser. The finder doesn't read or keep anything from LinkedIn: you look, and you decide whether to reach out.</p>
+    ${grp('who', 'People who might help')}${grp('school', 'From your schools')}${grp('work', 'From your past workplaces')}</div>`;
 }
 
 // Highlight her skills (green), skills she lacks (amber) and degree-only ones (lilac) in the posting.
@@ -461,7 +497,8 @@ function trackerTab(r) {
     <div class="row" style="margin-top:10px"><a class="btn soft small" href="#/tailor/${enc(S.jobData.key.split('|')[0])}/${enc(j.id)}">✂️ Tailor resume</a></div></div>`;
   return `${resumeCard}<div class="card"><h3>📌 Where are you with this one?</h3>
     <div class="pills">${STATUSES.map((s) => `<button class="pill ${j.status === s ? 'on' : ''}" data-status="${s}">${STATUS_ICON[s]} ${s}</button>`).join('')}</div>
-    <div class="hint" style="margin-top:10px">Saved right away${WEB() ? ' and synced to your other devices' : ' to data/tracker.csv'}. "skip" hides the role from your lists; "applied" roles never show as new again.</div></div>
+    <div class="hint" style="margin-top:10px">Saved right away${WEB() ? ' and synced to your other devices' : ' to data/tracker.csv'}. "skip" hides the role from your lists; "applied" roles never show as new again.</div>
+    <div class="small" style="margin-top:8px"><a href="#/add">➕ Found a role somewhere else? Add it to your list</a></div></div>
     <div class="card"><h3>🗒️ Notes</h3><textarea id="notes" placeholder="Who you talked to, what you sent, dates…">${esc(j.notes)}</textarea>
     <div class="row" style="margin-top:10px"><button class="btn small" id="save-notes">Save notes</button><span id="n-msg" class="saved"></span></div></div>`;
 }
@@ -729,6 +766,37 @@ async function manual() {
   await loadSettings();
   view.innerHTML = `<div class="narrow"><h1>Search by hand</h1><p class="muted">These sites can't be read by a tool (their rules don't allow it), so open them yourself. Each link is already set to LA and the newest postings.</p>
     <div class="card"><div class="list-rows">${S.saved.manualSearches.map((m) => `<a class="list-row" style="grid-template-columns:auto 1fr auto;text-decoration:none;color:inherit" href="${esc(m.url)}" target="_blank" rel="noopener"><span>🔗</span><span>${esc(m.label)}</span><span class="muted">↗</span></a>`).join('')}</div></div></div>`;
+}
+
+// ---------- add a role she found elsewhere ----------
+async function add() {
+  const SRC = ['LinkedIn', 'Indeed', 'referral', 'company site', 'other'];
+  view.innerHTML = `<div class="narrow"><a class="back" href="#/jobs">← Back to my jobs</a><h1>➕ Add a role you found elsewhere</h1>
+    <p class="muted">A role from LinkedIn, Indeed, a friend or a company site. It joins your list with the tracker and the resume tailor. Paste the posting text and it also gets a score, prep and tailoring suggestions.</p>
+    <div class="card add-form">
+      <div class="grid2"><label>Job title<input class="text" id="a-title" maxlength="200" autocomplete="off"></label>
+        <label>Company<input class="text" id="a-company" maxlength="120" autocomplete="off"></label></div>
+      <label style="display:block;margin-top:10px">Link to the posting <span class="muted small">(optional)</span><input class="text" id="a-link" placeholder="https://…" autocomplete="off"></label>
+      <div class="hint">The finder never opens LinkedIn or other job sites. A Greenhouse, Lever or Ashby job link is the exception: its text is read from that board's official feed when you don't paste any.</div>
+      <div class="grid2" style="margin-top:10px">
+        <label>Where<select class="text" id="a-place"><option value="la">Los Angeles</option><option value="oc">Orange County</option><option value="remote">Remote (US)</option><option value="other">Somewhere else</option></select></label>
+        <label>Found on<select class="text" id="a-source">${SRC.map((s) => `<option>${s}</option>`).join('')}</select></label>
+        <label>Pay <span class="muted small">(optional, e.g. 95k-120k)</span><input class="text" id="a-pay" autocomplete="off"></label></div>
+      <details class="how" style="margin-top:12px"><summary>Paste the posting text <span class="muted small">(optional, for a score, prep and tailoring)</span></summary>
+        <textarea id="a-text" placeholder="Open the posting, select all of its text, copy, and paste it here"></textarea></details>
+      <div class="row" style="margin-top:14px"><button class="btn" id="a-go">Add it</button><span id="a-msg" class="small muted"></span></div></div></div>`;
+  $('#a-go').onclick = async () => {
+    const body = { title: $('#a-title').value, company: $('#a-company').value, link: $('#a-link').value.trim(), place: $('#a-place').value, source: $('#a-source').value, pay: $('#a-pay').value.trim(), text: $('#a-text').value };
+    $('#a-go').disabled = true; $('#a-msg').textContent = 'Adding…';
+    try {
+      const r = await api('/api/manual/add', body);
+      toast(r.fromBoard ? 'Added 🌸 The posting text came from the board.' : 'Added 🌸 Marked interested.');
+      location.hash = `#/job/manual/${enc(r.role.id)}/${r.role.scored ? 'posting' : 'tracker'}`;
+    } catch (e) {
+      $('#a-go').disabled = false; $('#a-msg').textContent = '';
+      toast(e.data?.errors ? e.data.errors.map((x) => `${x.path} ${x.message}`).join('; ') : e.message, true);
+    }
+  };
 }
 
 // ---------- top bar ----------

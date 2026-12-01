@@ -79,7 +79,7 @@ async function tailor(stamp, id) {
       <div class="muted">for <b>${esc(j.title)}</b> at <b>${esc(j.company)}</b> · starting from
         <select id="t-base" class="text" style="width:auto;display:inline-block;padding:4px 10px">${d.bases.map((b) => `<option value="${esc(b.ref)}" ${b.ref === d.draft.base?.ref ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select></div></div>
       <div class="t-save"><span id="t-status" class="chip">${d.draft.saved ? `Saved ✓ ${esc(when(d.draft.savedAt))}` : 'Nothing changed yet'}</span><div class="hint">Your main resume is never changed.</div></div></div>
-    ${j.hasText ? '' : '<div class="note" style="margin:10px 0">This run didn\'t save the posting text, so suggestions are based on the title only. Run Find my jobs again for full suggestions.</div>'}
+    ${j.hasText ? '' : stamp === 'manual' ? '<div class="note" style="margin:10px 0">You added this role without the posting text, so there are no posting-based suggestions. Edit your resume freely; the fact check still works.</div>' : '<div class="note" style="margin:10px 0">This run didn\'t save the posting text, so suggestions are based on the title only. Run Find my jobs again for full suggestions.</div>'}
     <div class="tailor">
       <aside class="t-side">
         <div class="card"><h3>💡 Suggestions for this job</h3>

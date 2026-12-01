@@ -12,6 +12,7 @@
 //   uploads/{id}                                              { v: JSON meta (doc included), label, uploadedAt, by }
 //   packets/{jobId}                                           { id, path, md, kind, hash, updatedAt }
 //   queue/{jobId}                                             { v: JSON entry, id, done, queuedAt, updatedAt, by }
+//   manual/{id}                                               { v: JSON role she added by hand, id, updatedAt, by }
 // JSON strings keep nested lists (Firestore can't store arrays of arrays) and keep docs exactly as the app wrote them.
 
 export const SPACE = 'spaces/wonshil';
@@ -64,7 +65,7 @@ export const trackerRow = (r) => Object.fromEntries(TRACKER_FIELDS.map((k) => [k
 // -> { push: [{ kind, ... }], pull: { tracker, settings, drafts, versions, uploads, queue }, counts }
 export function planSync(local, remote, { now = new Date().toISOString() } = {}) {
   const push = [];
-  const pull = { tracker: [], settings: {}, drafts: [], versions: [], uploads: [], queue: [] };
+  const pull = { tracker: [], settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [] };
 
   for (const key of ['search', 'companies']) {
     const l = local.settings?.[key], r = remote.settings?.[key];
@@ -132,6 +133,16 @@ export function planSync(local, remote, { now = new Date().toISOString() } = {})
     else if (r.done && !q.done) pull.queue.push({ id: q.id, done: true });
   }
   for (const [id] of remote.queue) if (!localQueue.has(id)) pull.queue.push({ id });
+
+  // roles she added by hand: both ways, the later edit wins
+  const localManual = new Set();
+  for (const m of local.manual || []) {
+    localManual.add(m.id);
+    const r = remote.manual?.get(m.id), h = hashOf(m);
+    if (!r) push.push({ kind: 'manual', role: m });
+    else if (r.hash !== h) { if (newer(m.updatedAt, r.updatedAt) > 0) push.push({ kind: 'manual', role: m }); else pull.manual.push({ id: m.id }); }
+  }
+  for (const [id] of remote.manual || []) if (!localManual.has(id)) pull.manual.push({ id });
 
   const counts = push.reduce((m, p) => ((m[p.kind] = (m[p.kind] || 0) + 1), m), {});
   const pulls = Object.values(pull).reduce((t, x) => t + (Array.isArray(x) ? x.length : Object.keys(x).length), 0);

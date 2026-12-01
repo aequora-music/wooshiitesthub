@@ -7,22 +7,24 @@ import { validateSearch, keepResumeFlags } from './config-core.mjs';
 import { STATUSES, jobKey, trackerIndex } from './store-core.mjs';
 import { queueEntry, evidenceFrom } from './prep-core.mjs';
 import { buildAutoPrep } from './autoprep.mjs';
+import { peopleLinks } from './people-core.mjs';
 import { fromDoc, docText, factsCheck, fileBase, safeFileName, renderHTML, renderText } from './resume-core.mjs';
 import { buildSuggestions } from './resume-tailor.mjs';
 import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
+import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
 import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
 
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
 const DONE = ['applied', 'interview', 'offer'];
 const FORMATS = ['pdf', 'docx', 'txt'];
-const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue'];
+const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual'];
 const stampOf = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON, neutralDefaults = null, neutralCompanies = null, onChange = () => {} }) {
   const M = {
-    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(),
+    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(),
   };
   const loaded = new Set();
   const runJobs = new Map(); // stamp -> roles (a run never changes once written)
@@ -73,8 +75,12 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     if (!d) throw new CloudError('no such run');
     return { ...unpack(d.v), jobs: await jobsOf(stamp) };
   }
+  // Roles she added by hand live in manual/{id}; the screens treat them as a run named "manual".
+  const manualRoles = () => [...M.manual.values()].map((d) => unpack(d.v)).filter(Boolean).sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
+  const manualRun = () => ({ stamp: 'manual', runAt: '', firstRun: true, jobs: manualRoles() });
+  const added = () => { const roles = manualRoles(); return { roles: withStatus(manualRun()), counts: addedCounts(roles) }; };
   async function findJob(stamp, id) {
-    const run = await loadRun(stamp);
+    const run = stamp === 'manual' ? manualRun() : await loadRun(stamp);
     const j = run.jobs.find((x) => x.id === id);
     if (!j) throw new CloudError('that role is not in this run');
     return { run, j };
@@ -285,10 +291,10 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     'GET /api/runs': () => ({ runs: headers().map(runRow), latest: latestStamp() }),
     'GET /api/run': async ({ query }) => {
       const st = query.get('stamp') || latestStamp();
-      if (!st) return { run: null };
+      if (!st) return { run: null, added: added() };
       const run = await loadRun(st);
       const { jobs: _, ...head } = run;
-      return { run: { ...head, stamp: st, jobs: withStatus(run), latest: st === latestStamp() }, manual: search().manualSearches };
+      return { run: { ...head, stamp: st, jobs: withStatus(run), latest: st === latestStamp() }, manual: search().manualSearches, added: added() };
     },
     'GET /api/job': async ({ query }) => {
       const { run, j } = await findJob(query.get('stamp'), query.get('id'));
@@ -302,7 +308,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       }
       const folder = folderOfJob(j.id);
       return {
-        job: { ...job, text: j.text || '' }, packet, auto, legacy: false,
+        job: { ...job, text: j.text || '' }, packet, auto, legacy: false, people: peopleLinks(j.company, M.resume.has('main') ? fromDoc(mainDoc()) : null),
         resume: { folder, versions: versionsIn(folder), draft: !!folder && !!M.tailor.get(folder)?.draft },
         highlight: cfg.skills.map((s) => ({ key: s.key, pattern: s.pattern, flags: s.caseSensitive ? 'g' : 'gi', has: s.has })),
         settings: { payFloorAnnual: cfg.payFloorAnnual, contractMinHourly: cfg.contractMinHourly, penalties: cfg.penalties, bonuses: cfg.bonuses, skillsPointsMax: cfg.skillsPointsMax, payFullScoreAnnual: cfg.payFullScoreAnnual, maxAgeDays: cfg.maxAgeDays, tiers: cfg.tiers, gapPenaltyEach: cfg.gapPenaltyEach, gapPenaltyMax: cfg.gapPenaltyMax },
@@ -331,6 +337,20 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       return { ok: true, count: open() };
     },
     'POST /api/hunt': () => ({ ok: true, started: startHunt(), running: true }),
+    // A role she found elsewhere. A Greenhouse, Lever or Ashby job link (and only those) is read through the board's JSON.
+    'POST /api/manual/add': async ({ body }) => {
+      const errors = checkInput(body);
+      if (errors.length) throw new CloudError('Some fields need fixing', { errors });
+      let posting = null;
+      if (!String(body.text || '').trim() && body.link && getJSON) { try { posting = await fetchBoardPosting(body.link, getJSON, body.company); } catch { posting = null; } }
+      const role = manualRole(body, search(), { now: now(), posting });
+      const data = { v: pack(role), id: role.id, updatedAt: role.updatedAt, by: device };
+      await db.set(`manual/${docId(role.id)}`, data);
+      M.manual.set(role.id, data);
+      const row = setTracker(role, { status: 'interested', notes: null });
+      await db.set(`tracker/${docId(role.id)}`, row);
+      return { ok: true, role, fromBoard: !!posting };
+    },
 
     // ---------- tailor ----------
     'GET /api/tailor': ({ query }) => payload(query.get('stamp'), query.get('id')),
@@ -427,6 +447,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       tailor: new Map(tailorDocs().map((t) => [t.folder, { draftHash: t.draft ? hashOf(t.draft.doc) : null, draftSavedAt: t.draftSavedAt || t.draft?.savedAt || null, versions: (t.versions || []).map((v) => v.v) }])),
       uploads: new Set(M.uploads.keys()),
       queue: new Map([...M.queue].map(([id, q]) => [id, { done: !!q.done }])),
+      manual: new Map([...M.manual].map(([id, d]) => [id, { hash: hashOf(unpack(d.v)), updatedAt: d.updatedAt }])),
     };
   }
   // Push what the desktop has that the cloud lacks or has older; return what the desktop should write locally.
@@ -452,10 +473,12 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
         const cur = M.tailor.get(p.folder) || {};
         M.tailor.set(p.folder, { ...cur, versions: [...(cur.versions || []).filter((x) => x.v !== p.v), summary] });
       } else if (p.kind === 'upload') { const data = { v: pack(p.meta), label: p.meta.label, uploadedAt: p.meta.uploadedAt, by: 'desktop' }; await db.set(`uploads/${docId(p.id)}`, data); M.uploads.set(p.id, data); }
+      else if (p.kind === 'manual') { const data = { v: pack(p.role), id: p.role.id, updatedAt: p.role.updatedAt || iso(), by: 'desktop' }; await db.set(`manual/${docId(p.role.id)}`, data); M.manual.set(p.role.id, data); }
       else if (p.kind === 'queue') { const data = { v: pack(p.entry), id: p.entry.id, done: !!p.entry.done, queuedAt: p.entry.queuedAt || iso(), updatedAt: iso(), by: 'desktop' }; await db.set(`queue/${docId(p.entry.id)}`, data); M.queue.set(p.entry.id, data); }
     }
     // What the desktop writes locally, with the contents filled in.
-    const out = { tracker: plan.pull.tracker, settings: {}, drafts: [], versions: [], uploads: [], queue: [] };
+    const out = { tracker: plan.pull.tracker, settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [] };
+    for (const m of plan.pull.manual) { const d = M.manual.get(m.id); if (d) out.manual.push(unpack(d.v)); }
     for (const key of Object.keys(plan.pull.settings)) { const d = M.settings.get(key); if (d) out.settings[key] = { value: unpack(d.v), updatedAt: d.updatedAt }; }
     for (const d of plan.pull.drafts) { const t = tailorDocs().find((x) => x.folder === d.folder); if (t) out.drafts.push({ folder: d.folder, job: t.job, draft: t.draft, created: !!d.created }); }
     for (const v of plan.pull.versions) out.versions.push({ folder: v.folder, v: v.v, meta: await versionMeta(v.folder, v.v) });

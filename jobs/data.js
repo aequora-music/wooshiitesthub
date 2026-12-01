@@ -32,7 +32,7 @@ async function localApi(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { data: j });
   return j;
 }
-const MUTATING = /^\/api\/(tracker|settings|companies\/(toggle|add|accept)|prep\/queue|tailor\/(save|base|export)|resume\/upload)/;
+const MUTATING = /^\/api\/(tracker|settings|companies\/(toggle|add|accept)|prep\/queue|tailor\/(save|base|export)|resume\/upload|manual\/add)/;
 async function api(path, body) {
   if (DOOR === 'desktop') {
     const out = await localApi(path, body);

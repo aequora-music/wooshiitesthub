@@ -158,6 +158,12 @@ details.more-sec > summary h2::after { content: " ▾"; color: var(--muted); fon
 .seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 22px 0 18px; border-bottom: 1px solid var(--line); }
 .seg a { padding: 10px 18px; text-decoration: none; color: var(--muted); font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .seg a.on { color: var(--pink-ink); border-color: var(--pink); }
+.seg span.off { padding: 10px 18px; color: var(--muted); font-weight: 700; opacity: .45; cursor: not-allowed; }
+a.chip.people { text-decoration: none; color: var(--pink-ink); background: var(--pink-softer); border-color: var(--pink-soft); white-space: normal; }
+a.chip.people:hover { background: var(--pink-soft); }
+.add-form label { display: block; font-weight: 600; }
+.add-form label .text, .add-form label select { margin-top: 4px; width: 100%; }
+.add-form textarea { width: 100%; min-height: 160px; margin-top: 8px; }
 .posting { font-size: 17px; line-height: 1.65; }
 .posting h4 { margin: 20px 0 6px; font: 700 18px var(--display); }
 .posting p { margin: 0 0 10px; }
