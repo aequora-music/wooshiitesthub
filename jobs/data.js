@@ -324,7 +324,13 @@ function boot() {
   if (DOOR === 'web') {
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; drawInstall(); });
     window.addEventListener('appinstalled', () => { installEvt = null; drawInstall(); note('Installed 🌸 Open it from your apps.'); });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('service worker', e));
+    if ('serviceWorker' in navigator) {
+      // A new version took over (after a redeploy): reload once so every file is the new one.
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('service worker', e));
+    }
     if ($('#install')) $('#install').onclick = install;
     drawInstall();
   } else {
