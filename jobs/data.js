@@ -341,7 +341,9 @@ function boot() {
 }
 
 // ---------- the sign-in gate (web) ----------
+let lastGate = ['loading', ''];
 function gate(kind, detail = '') {
+  lastGate = [kind, detail];
   document.body.classList.add('gated');
   const view = $('#view');
   const card = (icon, title, body) => `<div class="narrow"><div class="card gate"><div class="big">${icon}</div><h2>${title}</h2>${body}</div></div>`;
@@ -362,6 +364,9 @@ function ungate() { document.body.classList.remove('gated'); }
 window.DATA = {
   door: DOOR, me, ready, api, huntEvents, deliver, makeFile, state, signIn, signOut,
   syncNow: () => scheduleSync(0), cloud: () => cloud,
+  // The web screens need the cloud; until then (signed out, loading, private) the sign-in screen stays up.
+  isReady: () => DOOR === 'desktop' || !!cloud,
+  showGate: () => gate(...lastGate),
 };
 boot();
 window.dispatchEvent(new Event('data:loaded'));

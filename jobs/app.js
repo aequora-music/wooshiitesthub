@@ -66,6 +66,7 @@ function renderSavebar() {
 // ---------- router ----------
 const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes };
 async function route() {
+  if (window.DATA && !window.DATA.isReady()) return window.DATA.showGate(); // web, not signed in yet
   const [r, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   const name = routes[r] ? r : 'home';
   flushTailor();
