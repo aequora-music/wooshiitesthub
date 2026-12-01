@@ -16,7 +16,7 @@ export function ageText(h) {
   return `${Math.round(h / 24)} d`;
 }
 
-export const LOC_LABEL = { la: 'LA', 'la-remote': 'LA / remote', oc: 'Orange County', 'remote-us': 'Remote (US)', 'remote-unclear': 'Remote (US unclear)' };
+export const LOC_LABEL = { la: 'LA', 'la-remote': 'LA / remote', sd: 'San Diego', oc: 'Orange County', 'remote-us': 'Remote (US)', 'remote-unclear': 'Remote (US unclear)' };
 
 // The card fields the report shows; the app's data file adds the full posting on top.
 export function cardData(j) {

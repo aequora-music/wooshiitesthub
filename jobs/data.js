@@ -462,7 +462,7 @@ function gate(kind, detail = '') {
   const html = {
     setup: card('🛠️', 'Cloud not set up yet', '<p class="muted">This web version needs its Firebase project. Alex is setting it up; come back soon.</p>'),
     offline: card('📡', "Can't reach the sign-in service", '<p class="muted">Check the connection, then reload. Once you have signed in here, the app also opens offline.</p>'),
-    signin: card('🌸', 'Job finder', '<p class="muted">Fresh data analyst, data scientist and BI roles around LA, your tracker and your resume versions, the same on every device.</p><button class="btn" id="gate-in" style="font-size:18px;padding:12px 26px">Sign in with Google</button><p class="small muted" style="margin-top:14px">It never applies or contacts anyone.</p>'),
+    signin: card('🌸', 'Job finder', '<p class="muted">Fresh data analyst, data scientist and BI roles in LA, San Diego, Orange County and remote, your tracker and your resume versions, the same on every device.</p><button class="btn" id="gate-in" style="font-size:18px;padding:12px 26px">Sign in with Google</button><p class="small muted" style="margin-top:14px">It never applies or contacts anyone.</p>'),
     loading: card('⏳', 'Opening your jobs…', '<p class="muted">Getting your list, tracker and resume.</p>'),
     private: card('🔒', 'This finder is private', `<p class="muted">The account ${escH(me.email)} doesn't have access.</p><button class="btn ghost" id="gate-out">Use another account</button>`),
     error: card('😿', 'Something went wrong', `<p class="muted">${escH(detail)}</p><button class="btn ghost" id="gate-out">Sign out</button>`),

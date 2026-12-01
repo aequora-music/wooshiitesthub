@@ -109,8 +109,8 @@ export function makeAnalyzer(cfg) {
   const loc = makeLocator(cfg.places);
   // Years limits (defaults match the original hardcoded rules: drop 6+, stretch 4-5, senior titles up to 4).
   const Y = { dropFrom: 6, stretchFrom: 4, seniorMax: 4, ...(cfg.yearsLimits || {}) };
-  const AREA = { la: 'la', 'la-remote': 'la', oc: 'oc', 'remote-us': 'remote', 'remote-unclear': 'remote' };
-  const AREA_OFF = { la: 'LA switched off', oc: 'Orange County switched off', remote: 'remote switched off' };
+  const AREA = { la: 'la', 'la-remote': 'la', sd: 'sd', oc: 'oc', 'remote-us': 'remote', 'remote-unclear': 'remote' };
+  const AREA_OFF = { la: 'LA switched off', sd: 'San Diego switched off', oc: 'Orange County switched off', remote: 'remote switched off' };
 
   const titleGroup = (title) => groups.find((g) => g.re.test(title)) || null;
 
@@ -212,7 +212,7 @@ export function makeAnalyzer(cfg) {
     if (a.tie) tags.push(`past tie: ${a.tie}`);
     if (job.repost) tags.push('repost');
     if (pay?.predicted) tags.push('pay is Adzuna estimate');
-    if (!pay && (a.loc === 'la' || a.loc === 'la-remote' || a.loc === 'oc')) tags.push('no pay range listed');
+    if (!pay && (a.loc === 'la' || a.loc === 'la-remote' || a.loc === 'sd' || a.loc === 'oc')) tags.push('no pay range listed');
 
     a.stretch = tags.some((t) => t.startsWith('stretch'));
     a.score = score(job, a);

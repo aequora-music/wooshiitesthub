@@ -192,6 +192,56 @@
    "Echo Park",
    "Boyle Heights"
   ],
+  "sd": [
+   "San Diego",
+   "San Diego County",
+   "Greater San Diego",
+   "Downtown San Diego",
+   "La Jolla",
+   "University Town Center",
+   "Sorrento Valley",
+   "Sorrento Mesa",
+   "Torrey Pines",
+   "Mira Mesa",
+   "Kearny Mesa",
+   "Mission Valley",
+   "Point Loma",
+   "Pacific Beach",
+   "Liberty Station",
+   "Scripps Ranch",
+   "Rancho Bernardo",
+   "Rancho Penasquitos",
+   "Rancho Peñasquitos",
+   "Carmel Mountain",
+   "4S Ranch",
+   "Otay Mesa",
+   "San Ysidro",
+   "Miramar",
+   "Carlsbad",
+   "Oceanside",
+   "Escondido",
+   "San Marcos",
+   "Vista",
+   "Encinitas",
+   "Cardiff by the Sea",
+   "Solana Beach",
+   "Del Mar",
+   "Rancho Santa Fe",
+   "Poway",
+   "Chula Vista",
+   "National City",
+   "El Cajon",
+   "La Mesa",
+   "Santee",
+   "Lemon Grove",
+   "Spring Valley",
+   "Bonita",
+   "Imperial Beach",
+   "Coronado",
+   "Fallbrook",
+   "Ramona",
+   "Camp Pendleton"
+  ],
   "oc": [
    "Orange County",
    "Irvine",
@@ -254,17 +304,31 @@
    "Whittier",
    "Norwalk",
    "Monrovia",
-   "Westwood"
+   "Westwood",
+   "Carlsbad",
+   "Oceanside",
+   "San Marcos",
+   "Vista",
+   "La Mesa",
+   "Spring Valley",
+   "Bonita",
+   "Ramona",
+   "Miramar",
+   "Coronado",
+   "National City",
+   "Del Mar"
   ]
  },
  "areas": {
   "la": true,
+  "sd": true,
   "oc": true,
   "remote": true
  },
  "locationPoints": {
   "la": 15,
   "la-remote": 13,
+  "sd": 15,
   "oc": 8,
   "remote-us": 5,
   "remote-unclear": 2
@@ -596,14 +660,20 @@
    "sql analyst",
    "tableau"
   ],
-  "where": "Los Angeles, California",
+  "where": [
+   "Los Angeles, California",
+   "San Diego, California"
+  ],
   "distanceKm": 50,
   "pages": 3,
   "resultsPerPage": 50,
-  "_note": "title_only matches every word in the job title. Each term costs 1 call per 50 results; the plan allows 500 calls a day."
+  "_note": "title_only matches every word in the job title. where is a list: each place costs 1 call per term per 50 results; the plan allows 500 calls a day."
  },
  "usajobs": {
-  "location": "Los Angeles, California",
+  "location": [
+   "Los Angeles, California",
+   "San Diego, California"
+  ],
   "radiusMiles": 50,
   "jobCategoryCodes": [
    "0343",
@@ -614,6 +684,19 @@
    "2210"
   ],
   "keyword": "data"
+ },
+ "himalayas": {
+  "what": [
+   "data analyst",
+   "business intelligence",
+   "bi analyst",
+   "analytics engineer",
+   "data scientist",
+   "marketing analyst",
+   "product analyst"
+  ],
+  "pages": 3,
+  "_note": "Remote US jobs from https://himalayas.app/api (keyless). Each term costs up to `pages` requests of 20 jobs. Terms: Apply links stay unchanged, the app credits Himalayas, jobs are not republished."
  },
  "manualSearches": [
   {

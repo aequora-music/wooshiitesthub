@@ -8,7 +8,7 @@ import { payText, appJob } from './report-core.mjs';
 import { parsePayFromText } from './pay.mjs';
 import { workplaceFrom } from './location.mjs';
 
-export const PLACES = { la: 'Los Angeles, CA', oc: 'Orange County, CA', remote: 'Remote (US)', other: '' };
+export const PLACES = { la: 'Los Angeles, CA', sd: 'San Diego, CA', oc: 'Orange County, CA', remote: 'Remote (US)', other: '' };
 export const SOURCES = ['LinkedIn', 'Indeed', 'referral', 'company site', 'other'];
 const pad = (n) => String(n).padStart(2, '0');
 const stampOf = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;

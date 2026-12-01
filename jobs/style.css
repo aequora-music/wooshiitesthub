@@ -56,6 +56,9 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 120px; }
 .btn:disabled { opacity: .55; cursor: default; transform: none; }
 .btn.soft { background: var(--pink-soft); color: var(--pink-ink); box-shadow: none; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+/* Night theme: the dark text above is for the solid pink button only; soft and ghost buttons keep light text. */
+:root.night .btn.soft { color: var(--pink-ink); }
+:root.night .btn.ghost { color: var(--ink); }
 .btn.small { padding: 6px 14px; font-size: 14px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

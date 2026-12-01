@@ -3,6 +3,7 @@
 // reordered for this posting (nothing added, nothing removed) and honest gaps. No model is called.
 import { matchRequirements, rankBullets } from './prep-core.mjs';
 import { requirementsText } from './analyze.mjs';
+import { cityForJob, findCityItem } from './resume-tailor.mjs';
 
 const plain = (s) => String(s).replace(/\*\*/g, '');
 // "a B.A. in Data Science" from her education lines (null when none says B.A./B.S./M.A./M.S.).
@@ -81,9 +82,11 @@ export function buildAutoPrep(job, { resume, ev }, cfg) {
   const deg = degreeOf(resume);
   if (job.masters) gaps.push(deg ? `Asks for a master's degree; your degree is ${deg}.` : "Asks for a master's degree; check it against your education.");
   if (job.phd) gaps.push(deg ? `PhD ${job.phd}; your degree is ${deg}.` : `PhD ${job.phd}; check it against your education.`);
-  const home = resume.contact?.[0]?.text || '';
-  if (home && ['la', 'la-remote', 'oc'].includes(job.loc) && !/los angeles|orange county|irvine/i.test(home)) {
-    gaps.push(`Your resume header says ${home}; this role is in ${job.loc === 'oc' ? 'Orange County' : 'the LA area'}. You and Alex decide whether to change it.`);
+  // Her header city follows the job (DECISIONS.md #6); the tailor sets it, and she can undo it there.
+  const home = findCityItem({ contact: (resume.contact || []).map((c) => (typeof c === 'string' ? { text: c } : c)) })?.text?.trim() || '';
+  const city = cityForJob(job, cfg);
+  if (home && city && home !== city.city) {
+    gaps.push(`Resume city: the tailor sets your header to ${city.city} for this ${city.why} (your resume says ${home}). Keep yours with one click on the tailor page if you prefer.`);
   }
   if (job.snippet) gaps.push('Adzuna shares only the first 500 characters, so most requirements are unknown. Open the posting for the full text.');
 

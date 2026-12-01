@@ -35,12 +35,18 @@ const dirty = () => S.draft && JSON.stringify(S.draft) !== JSON.stringify(S.save
 async function loadSettings(force) {
   if (S.saved && !force) return;
   const r = await api('/api/settings');
-  S.saved = r.search; S.draft = clone(r.search); S.check = r.check; S.defaults = r.defaults;
+  S.saved = placeLists(r.search); S.draft = clone(S.saved); S.check = r.check; S.defaults = r.defaults;
+}
+// adzuna.where and usajobs.location became lists on Dec 1, 2026 (San Diego); older settings hold one place.
+function placeLists(c) {
+  if (c?.adzuna && typeof c.adzuna.where === 'string') c.adzuna.where = [c.adzuna.where];
+  if (c?.usajobs && typeof c.usajobs.location === 'string') c.usajobs.location = [c.usajobs.location];
+  return c;
 }
 async function saveSettings() {
   try {
     const r = await api('/api/settings', { search: S.draft });
-    S.saved = r.search; S.draft = clone(r.search); S.check = r.check; S.errors = [];
+    S.saved = placeLists(r.search); S.draft = clone(S.saved); S.check = r.check; S.errors = [];
     renderSavebar();
     $$('.bad-field').forEach((x) => x.classList.remove('bad-field'));
     toast('Saved your preferences 🌸');
@@ -102,13 +108,13 @@ async function home() {
   const d = S.draft;
   const hi = window.DATA?.me?.first;
   view.innerHTML = `<section class="hero"><h1>Hi${hi ? ` ${esc(hi)}` : ''} 🌸</h1>
-    <p class="lead">Fresh data analyst, data scientist and BI roles around LA, read straight from employers' own job boards. Choose two things, then press the big button.</p></section>
+    <p class="lead">Fresh data analyst, data scientist and BI roles in LA, San Diego, Orange County and remote, read straight from employers' own job boards. Choose two things, then press the big button.</p></section>
     <div class="card quick">
       <div><div class="field-label"><span>💰 Lowest pay you'd take</span><span class="val" data-out="payFloorAnnual" data-fmt="k">${F.k(d.payFloorAnnual)}</span></div>
         <input type="range" min="40000" max="200000" step="5000" value="${d.payFloorAnnual}" data-path="payFloorAnnual" data-kind="num" aria-label="Lowest pay">
         <div class="hint">Roles whose posted top pay is under this are left out. Roles that don't list pay stay in.</div></div>
       <div><div class="field-label"><span>📍 Where</span></div>
-        <div class="toggles">${areaToggle('la', 'Los Angeles')}${areaToggle('oc', 'Orange County')}${areaToggle('remote', 'Remote (US)')}</div></div>
+        <div class="toggles">${areaToggle('la', 'Los Angeles')}${areaToggle('sd', 'San Diego')}${areaToggle('oc', 'Orange County')}${areaToggle('remote', 'Remote (US)')}</div></div>
     </div>
     <div class="hero go-wrap"><button class="big-btn" id="go">✨ Find my jobs</button>
       <div class="hint">${st.web ? `Asks Alex's PC for the full search (company boards and Adzuna, about a minute). If the PC doesn't answer within 25 seconds, this ${matchMedia('(pointer: coarse)').matches ? 'phone reads the company boards itself (Wi-Fi recommended)' : 'browser reads the company boards itself'}.` :`Reads ${st.boards} job boards${st.adzuna ? ' and Adzuna' : ''}; about a minute.`} It never applies or contacts anyone.</div></div>
@@ -193,7 +199,7 @@ function addedLine(a) {
 }
 function cardHTML(j, run) {
   return `<a class="jcard t-${j.tier}" href="#/job/${enc(run.stamp)}/${enc(j.id)}">${bubble(j)}
-    <div class="ttl">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
+    <div class="ttl">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : j.source === 'himalayas' ? ' · via Himalayas' : ''}</div>
     <div class="meta">${metaFor(j)}</div><div class="chips">${chipsFor(j, run.firstRun)}</div><span class="chev">›</span></a>`;
 }
 async function jobs(stamp) {
@@ -213,7 +219,7 @@ async function jobs(stamp) {
     ${addedLine(S.added)}
     <div class="filters">
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
-      <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
+      <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="sd">San Diego</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
       <select id="f-pay" aria-label="Pay"><option value="0">Any pay</option><option value="90000">Top pay ≥ $90k</option><option value="110000">Top pay ≥ $110k</option><option value="130000">Top pay ≥ $130k</option><option value="-1">Pay listed only</option></select>
       <select id="f-sort" aria-label="Sort"><option value="score">Sort: best fit</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option></select>
       <label class="check"><input type="checkbox" id="f-done" ${f.done ? 'checked' : ''}> show applied</label>
@@ -222,8 +228,8 @@ async function jobs(stamp) {
     <div id="out"></div>
     <h2>Why roles were left out <small>first reason per role; the full list is in drops.csv</small></h2>
     <div class="card"><div class="chips">${(run.dropCounts || []).map(([k, n]) => `<span class="chip">${esc(k)}: <b>${n}</b></span>`).join('')}</div></div>
-    <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${s.name === 'adzuna' || s.name === 'usajobs' ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
-    ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}`;
+    <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${['adzuna', 'usajobs', 'himalayas'].includes(s.name) ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
+    ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}${run.himalayasUsed || run.jobs.some((j) => j.source === 'himalayas') ? '<p class="small muted"><a href="https://himalayas.app" target="_blank" rel="noopener">Remote jobs from Himalayas</a></p>' : ''}`;
   $('#f-loc').value = f.loc; $('#f-pay').value = f.pay; $('#f-sort').value = f.sort;
   for (const id of ['q', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`).addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
   renderList();
@@ -237,6 +243,7 @@ function renderList() {
     if (!f.skip && j.status === 'skip') return false;
     if (q && !`${j.title} ${j.company} ${j.matched.join(' ')} ${j.industry} ${j.locText}`.toLowerCase().includes(q)) return false;
     if (f.loc === 'la' && !String(j.loc).startsWith('la')) return false;
+    if (f.loc === 'sd' && j.loc !== 'sd') return false;
     if (f.loc === 'oc' && j.loc !== 'oc') return false;
     if (f.loc === 'remote' && !String(j.loc).startsWith('remote')) return false;
     if (pay === -1 && !j.payMax) return false;
@@ -273,7 +280,7 @@ async function job(stamp, id, tab = 'posting') {
   const off = (k) => j.manual && !j.scored && ['posting', 'why', 'prep'].includes(k);
   if (off(tab)) tab = 'tracker';
   view.innerHTML = `<a class="back" href="${stamp === 'manual' ? '#/jobs' : `#/jobs/${enc(stamp)}`}">← Back to my jobs</a>
-    <div class="job-head t-${j.tier}"><div><h1>${esc(j.title)}</h1><div class="muted" style="font-size:19px">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
+    <div class="job-head t-${j.tier}"><div><h1>${esc(j.title)}</h1><div class="muted" style="font-size:19px">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : j.source === 'himalayas' ? ' · via Himalayas' : ''}</div>
       <div class="meta">${metaFor(j)}</div>
       <div class="row"><a class="btn" href="${esc(j.apply)}" target="_blank" rel="noopener">Open the apply page ↗</a><a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Posting ↗</a>
       <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span></div></div>
@@ -348,7 +355,10 @@ function partHelp(p, s) {
   if (L.startsWith('skills:')) return `Skills from your resume that the posting mentions, weighted, capped at ${s.skillsPointsMax}.`;
   if (L.startsWith('gaps:')) return `Tools the posting asks for that aren't on your resume: −${s.gapPenaltyEach} each, at most −${s.gapPenaltyMax}.`;
   if (L.startsWith('pay:')) return `Middle of the posted range. Full points at ${F.k(s.payFullScoreAnnual)}.`;
-  if (L.startsWith('location:')) return 'LA scores highest, then LA-or-remote, Orange County, then remote.';
+  if (L.startsWith('location:')) {
+    const lp = s.locationPoints || {};
+    return `Points by place: LA ${lp.la ?? 0}, San Diego ${lp.sd ?? 0}, LA or remote ${lp['la-remote'] ?? 0}, Orange County ${lp.oc ?? 0}, remote (US) ${lp['remote-us'] ?? 0}.`;
+  }
   if (L.startsWith('fresh:')) return 'Newer postings score higher: the first review batch closes in about 9 days.';
   if (L.startsWith('years:')) return 'How many years of experience the posting asks for.';
   if (L === 'stretch role') return 'A reach (see the stretch tag below).';
@@ -564,12 +574,14 @@ async function prefs() {
     </div>
 
     <div class="card"><h3>📍 Where</h3>
-      <div class="toggles">${toggle('Los Angeles', 'areas.la')}${toggle('Orange County', 'areas.oc')}${toggle('Remote (US)', 'areas.remote')}</div>
+      <div class="toggles">${toggle('Los Angeles', 'areas.la')}${toggle('San Diego', 'areas.sd')}${toggle('Orange County', 'areas.oc')}${toggle('Remote (US)', 'areas.remote')}</div>
       <div class="grid2" style="margin-top:12px">
         ${numField('LA points', 'locationPoints.la', '', -50, 100)}${numField('LA or remote points', 'locationPoints.la-remote', '', -50, 100)}
+        ${d.locationPoints.sd != null ? numField('San Diego points', 'locationPoints.sd', '', -50, 100) : ''}
         ${numField('Orange County points', 'locationPoints.oc', '', -50, 100)}${numField('Remote (US) points', 'locationPoints.remote-us', '', -50, 100)}
         ${numField('Remote, US unclear points', 'locationPoints.remote-unclear', '', -50, 100)}</div>
       <p><b>Places that count as LA</b></p>${chipList('places.la', 'Add an LA city')}
+      ${d.places.sd ? `<p><b>Places that count as San Diego</b></p>${chipList('places.sd', 'Add a San Diego County city')}` : ''}
       <p><b>Places that count as Orange County</b></p>${chipList('places.oc', 'Add an OC city')}
     </div>
 
@@ -614,13 +626,19 @@ async function prefs() {
     <div class="card"><h3>🔎 Adzuna search</h3><p class="muted small">Each search term costs about one Adzuna call per run (your plan allows 500 a day).${WEB() ? ' Used by runs on Alex\'s PC only.' : ''}</p>
       ${chipList('adzuna.what', 'Add a search term')}
       <div class="grid2" style="margin-top:12px">${rangeField('Search radius', 'adzuna.distanceKm', 5, 100, 5, 'km')}${numField('Pages per term (50 results each)', 'adzuna.pages', '', 1, 5)}</div>
-      <label>Search around <input class="text" value="${esc(d.adzuna.where)}" data-path="adzuna.where" style="max-width:340px"></label>
+      <p><b>Search around</b> <span class="muted small">(each place repeats every search term; a place whose area is switched off above is skipped)</span></p>${chipList('adzuna.where', 'Add a place, e.g. San Diego, California')}
     </div>
 
     <div class="card"><h3>🏛️ USAJobs (federal roles)</h3><p class="muted small">Used only when a USAJobs key is saved on the Keys page.</p>
       <p><b>Job series</b> <span class="muted small">(e.g. 0343 management analyst, 1530 statistician, 1560 data science)</span></p>${chipList('usajobs.jobCategoryCodes', 'Add a 4-digit series')}
       <div class="grid2" style="margin-top:12px">${rangeField('Search radius', 'usajobs.radiusMiles', 5, 100, 5, 'mi')}</div>
+      <p><b>Search around</b> <span class="muted small">(one USAJobs call per place)</span></p>${chipList('usajobs.location', 'Add a place, e.g. San Diego, California')}
     </div>
+
+    ${d.himalayas ? `<div class="card"><h3>🏔️ Himalayas (remote US jobs)</h3><p class="muted small">No key needed. Each term reads up to ${d.himalayas.pages} pages of 20 remote jobs open to the US.${WEB() ? ' Used by runs on Alex\'s PC only.' : ''} Skipped when Remote is switched off.</p>
+      ${chipList('himalayas.what', 'Add a search term')}
+      <div class="grid2" style="margin-top:12px">${numField('Pages per term (20 jobs each)', 'himalayas.pages', '', 1, 5)}</div>
+    </div>` : ''}
 
     <details class="card"><summary><b>🧪 Advanced: title patterns</b> <span class="muted small">(for Alex; regular expressions, checked before saving)</span></summary>
       ${warn ? `<div class="note warn" style="margin:12px 0"><b>Heads-up:</b><ul>${warn}</ul></div>` : ''}
@@ -690,7 +708,7 @@ async function companies() {
   const r = S.comp = await api('/api/companies');
   const on = r.companies.filter((c) => !c.disabled).length;
   view.innerHTML = `<div class="narrow"><h1>Companies</h1><p class="muted">The employer job boards the finder reads (Greenhouse, Lever, Ashby). Pause one to skip it; nothing is ever deleted.</p>
-    ${r.proposed.length ? `<div class="card"><h3>🌱 Found through Adzuna, waiting for a yes</h3>${r.proposed.map((p) => `<div class="co-row"><div><b>${esc(p.name)}</b><div class="small muted">${esc(p.ats)} board "${esc(p.slug)}"${p.boardName ? ` · board name: ${esc(p.boardName)}` : ''} · ${p.jobsAtVerify} jobs, ${p.laJobsAtVerify} in LA</div></div><button class="btn small" data-accept="${esc(p.slug)}">Add</button></div>`).join('')}
+    ${r.proposed.length ? `<div class="card"><h3>🌱 Proposed boards, waiting for a yes</h3>${r.proposed.map((p) => `<div class="co-row"><div><b>${esc(p.name)}</b><div class="small muted">${esc(p.ats)} board "${esc(p.slug)}"${p.boardName ? ` · board name: ${esc(p.boardName)}` : ''} · ${p.jobsAtVerify} jobs, ${p.laJobsAtVerify} in LA${p.sdJobsAtVerify != null ? `, ${p.sdJobsAtVerify} in San Diego` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div><button class="btn small" data-accept="${esc(p.slug)}">Add</button></div>`).join('')}
       <div class="row" style="margin-top:10px"><button class="btn soft small" data-accept="*">Add all ${r.proposed.length}</button></div></div>` : ''}
     ${r.web ? '<div class="note" style="margin-bottom:14px">Adding a company or accepting proposed boards works in the job finder on Alex\'s PC. Pausing works here.</div>' : `<div class="card"><h3>➕ Add a company</h3>
       <div class="row"><input class="text" id="add-name" placeholder="Company name, e.g. Hulu" style="max-width:300px"><select class="text" id="add-ind" style="max-width:170px">${r.industries.map((x) => `<option>${esc(x)}</option>`).join('')}</select><button class="btn small" id="probe">Look for its job board</button></div>
@@ -720,7 +738,7 @@ async function companies() {
       if (!x.hit) { $('#probe-out').innerHTML = `<div class="note">No public board found for "${esc(name)}" (${x.tried} addresses tried). It may use Workday or its own site; search for it by hand.</div>`; return; }
       if (x.known) { $('#probe-out').innerHTML = `<div class="note">Already on the list as <b>${esc(x.known.name)}</b>${x.known.disabled ? ' (paused; switch it back on below)' : ''}.</div>`; return; }
       const h = x.hit;
-      $('#probe-out').innerHTML = `<div class="note">Found a <b>${esc(h.ats)}</b> board "<b>${esc(h.slug)}</b>"${h.boardName ? ` named <b>${esc(h.boardName)}</b>` : ''}: ${h.jobs} jobs, ${h.la} in LA, ${h.oc} in OC, ${h.remote} remote.
+      $('#probe-out').innerHTML = `<div class="note">Found a <b>${esc(h.ats)}</b> board "<b>${esc(h.slug)}</b>"${h.boardName ? ` named <b>${esc(h.boardName)}</b>` : ''}: ${h.jobs} jobs, ${h.la} in LA, ${h.sd ?? 0} in San Diego, ${h.oc} in OC, ${h.remote} remote.
         Check it's the right company, then <button class="btn small" id="add-it">Add it</button></div>`;
       $('#add-it').onclick = async () => {
         try { await api('/api/companies/add', { name, industry: $('#add-ind').value, ats: h.ats, slug: h.slug }); toast(`Added ${name} 🌸`); companies(); }
@@ -743,7 +761,7 @@ async function keys() {
     <div class="card"><h3>🔑 Adzuna <span class="muted small">(broad LA coverage, including employers on Workday)</span></h3>
       ${row(N[0], 'Application ID')}${row(N[1], 'Application Key')}
       <details class="how"><summary>How to get one</summary><ol><li>Go to <a href="https://developer.adzuna.com" target="_blank" rel="noopener">developer.adzuna.com</a> and choose Sign up.</li><li>Confirm the email.</li><li>Copy the Application ID and Application Key from the dashboard into the boxes above.</li></ol><p class="small muted">A run uses about 15 calls; the plan allows 500 a day.</p></details></div>
-    <div class="card"><h3>🏛️ USAJobs <span class="muted small">(federal roles in LA)</span></h3>
+    <div class="card"><h3>🏛️ USAJobs <span class="muted small">(federal roles in LA and San Diego)</span></h3>
       ${row(N[2], 'Email used to sign up', 'email')}${row(N[3], 'API key')}
       <details class="how"><summary>How to get one</summary><ol><li>Request a key at <a href="https://developer.usajobs.gov/apirequest/" target="_blank" rel="noopener">developer.usajobs.gov/apirequest</a>.</li><li>The key arrives by email.</li><li>Save that same email and the key above.</li></ol></details></div></div>`;
   for (const b of $$('[data-key]')) b.onclick = async () => {
@@ -830,7 +848,7 @@ async function add() {
       <label style="display:block;margin-top:10px">Link to the posting <span class="muted small">(optional)</span><input class="text" id="a-link" placeholder="https://…" autocomplete="off"></label>
       <div class="hint">The finder never opens LinkedIn or other job sites. A Greenhouse, Lever or Ashby job link is the exception: its text is read from that board's official feed when you don't paste any.</div>
       <div class="grid2" style="margin-top:10px">
-        <label>Where<select class="text" id="a-place"><option value="la">Los Angeles</option><option value="oc">Orange County</option><option value="remote">Remote (US)</option><option value="other">Somewhere else</option></select></label>
+        <label>Where<select class="text" id="a-place"><option value="la">Los Angeles</option><option value="sd">San Diego</option><option value="oc">Orange County</option><option value="remote">Remote (US)</option><option value="other">Somewhere else</option></select></label>
         <label>Found on<select class="text" id="a-source">${SRC.map((s) => `<option>${s}</option>`).join('')}</select></label>
         <label>Pay <span class="muted small">(optional, e.g. 95k-120k)</span><input class="text" id="a-pay" autocomplete="off"></label></div>
       <details class="how" style="margin-top:12px"><summary>Paste the posting text <span class="muted small">(optional, for a score, prep and tailoring)</span></summary>

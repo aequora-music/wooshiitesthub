@@ -64,6 +64,13 @@
    "area": "LA"
   },
   {
+   "name": "Anduril Industries",
+   "ats": "greenhouse",
+   "slug": "andurilindustries",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Angi",
    "ats": "ashby",
    "slug": "angi",
@@ -707,6 +714,13 @@
    "ats": "lever",
    "slug": "gopuff",
    "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Grafana Labs",
+   "ats": "greenhouse",
+   "slug": "grafanalabs",
+   "industry": "other",
    "area": "LA"
   },
   {

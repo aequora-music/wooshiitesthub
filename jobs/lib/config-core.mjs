@@ -28,6 +28,11 @@ export function validateSearch(c) {
     });
     if (v.length > max) err(path, `has more than ${max} entries`);
   };
+  // One place as text (settings before Dec 1, 2026) or a list of places.
+  const places = (path, v) => {
+    if (typeof v === 'string') { if (!v.trim()) err(path, 'needs a place'); return; }
+    strList(path, v, { min: 1, max: 10, label: 'place' });
+  };
   const numMap = (path, o, keys, min, max) => {
     if (!isObj(o)) return err(path, 'is missing');
     for (const k of keys) num(`${path}.${k}`, o[k], min, max);
@@ -51,7 +56,9 @@ export function validateSearch(c) {
     if (!isObj(c.areas)) err('areas', 'is missing');
     else {
       for (const k of ['la', 'oc', 'remote']) if (typeof c.areas[k] !== 'boolean') err(`areas.${k}`, 'must be on or off');
-      if (!c.areas.la && !c.areas.oc && !c.areas.remote) err('areas', 'switch on at least one place');
+      // San Diego came later (Dec 1, 2026); settings saved before then have no sd switch, which counts as on.
+      if (c.areas.sd != null && typeof c.areas.sd !== 'boolean') err('areas.sd', 'must be on or off');
+      if (!c.areas.la && !c.areas.oc && !c.areas.remote && c.areas.sd === false) err('areas', 'switch on at least one place');
     }
   }
 
@@ -77,8 +84,13 @@ export function validateSearch(c) {
   num('juniorBonus', c.juniorBonus, -50, 50);
 
   if (!isObj(c.places)) err('places', 'is missing');
-  else for (const k of ['la', 'oc', 'ambiguous']) strList(`places.${k}`, c.places[k], { min: k === 'ambiguous' ? 0 : 1, label: 'place' });
+  else {
+    for (const k of ['la', 'oc', 'ambiguous']) strList(`places.${k}`, c.places[k], { min: k === 'ambiguous' ? 0 : 1, label: 'place' });
+    if (c.places.sd != null) strList('places.sd', c.places.sd, { min: 1, label: 'place' });
+  }
   numMap('locationPoints', c.locationPoints, ['la', 'la-remote', 'oc', 'remote-us', 'remote-unclear'], -50, 100);
+  if (isObj(c.locationPoints) && c.locationPoints.sd != null) num('locationPoints.sd', c.locationPoints.sd, -50, 100);
+  if (isObj(c.places) && c.places.sd && isObj(c.locationPoints) && c.locationPoints.sd == null) err('locationPoints.sd', 'must be a number (San Diego places are set)');
   if (!Array.isArray(c.freshness) || !c.freshness.length) err('freshness', 'needs at least one step');
   else c.freshness.forEach((f, i) => {
     num(`freshness[${i}].maxHours`, f?.maxHours, 1, 10000);
@@ -114,7 +126,7 @@ export function validateSearch(c) {
   else {
     strList('adzuna.what', c.adzuna.what, { min: 1, max: 40, label: 'search term' });
     if (Array.isArray(c.adzuna.what) && c.adzuna.what.length > 25) warnings.push({ path: 'adzuna.what', message: `${c.adzuna.what.length} terms use ${c.adzuna.what.length}+ Adzuna calls a run (the plan allows 500 a day)` });
-    if (typeof c.adzuna.where !== 'string' || !c.adzuna.where.trim()) err('adzuna.where', 'needs a place');
+    places('adzuna.where', c.adzuna.where);
     num('adzuna.distanceKm', c.adzuna.distanceKm, 1, 200);
     num('adzuna.pages', c.adzuna.pages, 1, 5);
     num('adzuna.resultsPerPage', c.adzuna.resultsPerPage, 1, 50);
@@ -124,7 +136,15 @@ export function validateSearch(c) {
   else {
     strList('usajobs.jobCategoryCodes', c.usajobs.jobCategoryCodes, { re: /^\d{4}$/, label: 'series' });
     num('usajobs.radiusMiles', c.usajobs.radiusMiles, 1, 200);
-    if (typeof c.usajobs.location !== 'string' || !c.usajobs.location.trim()) err('usajobs.location', 'needs a place');
+    places('usajobs.location', c.usajobs.location);
+  }
+  // Himalayas (remote jobs, keyless; added Dec 1, 2026). Optional: settings saved before then have none.
+  if (c.himalayas != null) {
+    if (!isObj(c.himalayas)) err('himalayas', 'must be a settings block');
+    else {
+      strList('himalayas.what', c.himalayas.what, { min: 1, max: 20, label: 'search term' });
+      num('himalayas.pages', c.himalayas.pages, 1, 5);
+    }
   }
   if (!Array.isArray(c.manualSearches)) err('manualSearches', 'must be a list');
   else c.manualSearches.forEach((m, i) => { if (!/^https:\/\//.test(m?.url || '')) err(`manualSearches[${i}].url`, 'must start with https://'); });

@@ -114,7 +114,68 @@ function itemNamed(item, probe, skillRes) {
 
 // ---------- the suggestions ----------
 const NOT_TOOLS = /dashboards|KPIs|validation|stakeholders|pipelines|modeling|statistics|forecasting|testing/i;
-const LA_OC = /los angeles|\bL\.?A\.?\b|orange county|irvine|santa monica|pasadena|long beach|burbank|glendale|culver city|anaheim|costa mesa|newport beach|el segundo|torrance|santa ana|hollywood|playa vista|venice/i;
+
+// ---------- her header city follows the job (Alex, Dec 1, 2026; DECISIONS.md #6) ----------
+// She will live where the job is. LA and Orange County roles -> Los Angeles, CA; San Diego roles -> San Diego, CA;
+// remote or hybrid roles -> the city the posting names (LA or San Diego), and Los Angeles, CA when it names neither.
+// Her city line is found by its shape ("City, ST") among her contact items, never by its words.
+export const JOB_CITIES = { la: 'Los Angeles, CA', sd: 'San Diego, CA' };
+const CITY_LINE = /^[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}$/;
+export const findCityItem = (doc) => (doc?.contact || []).find((c) => !c.hidden && CITY_LINE.test(String(c.text || '').trim())) || null;
+
+// Earliest LA-or-OC vs San Diego place named in some text: 'la' | 'sd' | null. Ambiguous names don't count.
+function placeNamed(text, places) {
+  const amb = new Set(places?.ambiguous || []);
+  const names = (list, extra) => [...extra, ...(list || [])].filter((p) => !amb.has(p));
+  const find = (list) => {
+    if (!list.length) return Infinity;
+    const m = new RegExp(`\\b(${list.map(escRe).join('|')})\\b`, 'i').exec(text);
+    return m ? m.index : Infinity;
+  };
+  const la = find(names([...(places?.la || []), ...(places?.oc || [])], ['Los Angeles', 'Orange County']));
+  const sd = find(names(places?.sd, ['San Diego']));
+  if (la === Infinity && sd === Infinity) return null;
+  return la <= sd ? 'la' : 'sd';
+}
+
+// job: { loc, locations?, locText?, workplace?, text? } -> { city, area, why } or null (outside the search: no change).
+export function cityForJob(job, cfg) {
+  const loc = job?.loc || job?.a?.loc || null;
+  if (loc === 'la' || loc === 'la-remote') return { city: JOB_CITIES.la, area: 'la', why: 'LA role' };
+  if (loc === 'oc') return { city: JOB_CITIES.la, area: 'la', why: 'Orange County role' };
+  if (loc === 'sd') return { city: JOB_CITIES.sd, area: 'sd', why: 'San Diego role' };
+  if (loc !== 'remote-us' && loc !== 'remote-unclear') return null;
+  const kind = job.workplace === 'hybrid' ? 'hybrid' : 'remote';
+  const where = [...(job.locations || []), job.locText || ''].join(' · ');
+  const named = placeNamed(where, cfg?.places) || placeNamed(String(job.text || '').slice(0, 8000), cfg?.places);
+  if (named === 'sd') return { city: JOB_CITIES.sd, area: 'sd', why: `${kind} role that names San Diego` };
+  if (named === 'la') return { city: JOB_CITIES.la, area: 'la', why: `${kind} role that names Los Angeles` };
+  return { city: JOB_CITIES.la, area: 'la', why: `${kind} role (no city named, so Los Angeles)` };
+}
+
+const cleanAuto = (a) => (a && typeof a.to === 'string' && a.to.length <= 80
+  ? { to: a.to, from: String(a.from ?? '').slice(0, 80), at: String(a.at ?? '').slice(0, 40) } : null);
+// What a save keeps: the record the screen sent back, else the one on file.
+export const keepCityAuto = (sent, old) => cleanAuto(sent) || cleanAuto(old);
+
+// Applies the job's city to a draft the first time it's opened for that city, and once only: after that, her
+// undo or her own edit of the city line stays. draft: { doc, cityAuto? }.
+// -> { draft, changed, city } where city is what the tailor shows (null: nothing to show).
+export function cityFollowsJob({ job, cfg, draft, now = new Date().toISOString() }) {
+  const target = cityForJob(job, cfg);
+  const item = findCityItem(draft.doc);
+  if (!target || !item) return { draft, changed: false, city: null };
+  const cur = String(item.text).trim();
+  const base = { itemId: item.id, to: target.city, why: target.why };
+  const auto = cleanAuto(draft.cityAuto);
+  if (auto?.to === target.city) {
+    if (cur === target.city) return { draft, changed: false, city: { ...base, state: auto.from && auto.from !== target.city ? 'set' : 'same', from: auto.from } };
+    return { draft, changed: false, city: { ...base, state: 'kept', current: cur, from: auto.from } };
+  }
+  if (cur === target.city) return { draft: { ...draft, cityAuto: { to: target.city, from: cur, at: now } }, changed: false, city: { ...base, state: 'same', from: cur } };
+  const doc = applyOps(draft.doc, [{ target: `text:${item.id}`, value: target.city }]);
+  return { draft: { ...draft, doc, cityAuto: { to: target.city, from: cur, at: now } }, changed: true, city: { ...base, state: 'set', from: cur } };
+}
 
 export function buildSuggestions({ job, doc, cfg, packetMd = null, sourceText = '', check = null }) {
   const text = String(job.text || '');
@@ -219,17 +280,7 @@ export function buildSuggestions({ job, doc, cfg, packetMd = null, sourceText = 
     });
   }
 
-  // 6. Location line in the header vs an LA or Orange County role: her and Alex's call.
-  const city = doc.contact.find((c) => !c.hidden && /^[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}$/.test(c.text.trim()));
-  if (city && ['la', 'la-remote', 'oc'].includes(job.loc) && !LA_OC.test(city.text)) {
-    out.push({
-      id: 'city', source: 'code', kind: 'contact', optional: true,
-      title: `Your header says ${city.text}; this job is in ${job.loc === 'oc' ? 'Orange County' : 'the LA area'}`,
-      why: "Your and Alex's call. This hides the city in this version only; to change it instead, edit it in the header.",
-      ops: [{ target: `hidden:${city.id}`, value: true }],
-      show: { type: 'text', before: city.text, after: '(no city shown)' },
-    });
-  }
+  // 6. The header city is no longer a suggestion: it follows the job automatically (cityFollowsJob below).
 
   // ---------- from a Claude packet ----------
   let gaps = (job.gaps || []).map((g) => `${g}: asked for, not on your resume.`);

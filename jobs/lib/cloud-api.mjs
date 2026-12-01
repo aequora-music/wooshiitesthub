@@ -9,7 +9,7 @@ import { queueEntry, evidenceFrom } from './prep-core.mjs';
 import { buildAutoPrep } from './autoprep.mjs';
 import { peopleLinks } from './people-core.mjs';
 import { fromDoc, docText, factsCheck, fileBase, safeFileName, renderHTML, renderText } from './resume-core.mjs';
-import { buildSuggestions } from './resume-tailor.mjs';
+import { buildSuggestions, cityFollowsJob, keepCityAuto } from './resume-tailor.mjs';
 import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
@@ -152,7 +152,16 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   async function payload(stampIn, id) {
     const { run, j } = await findJob(stampIn, id);
     const cfg = search();
-    const draft = draftOf(j);
+    // Her header city follows the job (DECISIONS.md #6): set on a new draft, and once on an open draft whose city differs.
+    const fol = cityFollowsJob({ job: j, cfg, draft: draftOf(j) });
+    const draft = fol.draft;
+    if (fol.changed && draft.saved) {
+      const folder = folderOfJob(j.id);
+      const { saved, ...keep } = draft;
+      const data = { draft: pack({ ...keep, savedAt: iso() }), draftSavedAt: iso(), ...touch() };
+      await db.set(`tailor/${docId(folder)}`, data, { merge: true });
+      M.tailor.set(folder, { ...M.tailor.get(folder), ...data });
+    }
     const src = sourceTextOf(draft);
     const check = (d) => factsCheck(d, src, cfg.skills);
     const packet = packetFor(j);
@@ -160,14 +169,15 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     const folder = folderOfJob(j.id);
     return {
       job: { id: j.id, stamp: run.stamp || stampIn, title: j.title, company: j.company, loc: j.loc, locLabel: j.locLabel, tier: j.tier, score: j.score, matched: j.matched || [], gaps: j.gaps || [], apply: j.apply, url: j.url, hasText: !!j.text },
-      draft, facts: check(draft.doc), ...sug, packet: packet?.kind || null,
+      draft, city: fol.city, facts: check(draft.doc), ...sug, packet: packet?.kind || null,
       versions: versionsIn(folder), folder, bases: basesList(), fileBase: fileBase(draft.doc.name, j.company, j.title),
     };
   }
-  async function saveDraft(j, doc, stampIn) {
+  async function saveDraft(j, doc, stampIn, cityAuto) {
     const folder = await folderFor(j, true, stampIn);
     const old = draftOf(j);
-    const next = { savedAt: iso(), base: old.base, source: old.source || doc, doc };
+    const auto = keepCityAuto(cityAuto, old.cityAuto);
+    const next = { savedAt: iso(), base: old.base, source: old.source || doc, doc, ...(auto ? { cityAuto: auto } : {}) };
     const data = { draft: pack(next), draftSavedAt: next.savedAt, ...touch() };
     await db.set(`tailor/${docId(folder)}`, data, { merge: true });
     M.tailor.set(folder, { ...M.tailor.get(folder), ...data });
@@ -426,7 +436,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     'POST /api/tailor/save': async ({ body }) => {
       const { j } = await findJob(body?.stamp, body?.id);
       const doc = cleanDoc(body.doc);
-      const { draft } = await saveDraft(j, doc, body.stamp);
+      const { draft } = await saveDraft(j, doc, body.stamp, body.cityAuto);
       return { ok: true, savedAt: draft.savedAt, facts: factsCheck(doc, sourceTextOf(draft), search().skills) };
     },
     'POST /api/tailor/base': async ({ body }) => {
@@ -448,7 +458,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       const format = String(body.format || 'pdf');
       if (!FORMATS.includes(format)) throw new CloudError('format must be pdf, docx or txt');
       const doc = cleanDoc(body.doc);
-      const { folder, draft } = await saveDraft(j, doc, body.stamp);
+      const { folder, draft } = await saveDraft(j, doc, body.stamp, body.cityAuto);
       const list = versionsIn(folder);
       const last = list[0] ? await versionMeta(folder, list[0].v) : null;
       const reuse = last && JSON.stringify(last.doc) === JSON.stringify(doc);

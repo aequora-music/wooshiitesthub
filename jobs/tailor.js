@@ -55,11 +55,12 @@ function changed(structural) {
   setStatus('Saving…');
   if (structural) renderEditor();
   renderSuggestions();
+  renderCity();
 }
 async function saveTailor() {
   const { stamp, id } = T;
   try {
-    const r = await api('/api/tailor/save', { stamp, id, doc: T.doc });
+    const r = await api('/api/tailor/save', { stamp, id, doc: T.doc, cityAuto: T.data.draft.cityAuto || null });
     if (T.id !== id) return;
     T.data.facts = r.facts;
     setStatus(`Saved ✓ ${new Date(r.savedAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}`);
@@ -79,6 +80,7 @@ async function tailor(stamp, id) {
       <div class="muted">for <b>${esc(j.title)}</b> at <b>${esc(j.company)}</b> · starting from
         <select id="t-base" class="text" style="width:auto;display:inline-block;padding:4px 10px">${d.bases.map((b) => `<option value="${esc(b.ref)}" ${b.ref === d.draft.base?.ref ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select></div></div>
       <div class="t-save"><span id="t-status" class="chip">${d.draft.saved ? `Saved ✓ ${esc(when(d.draft.savedAt))}` : 'Nothing changed yet'}</span><div class="hint">Your main resume is never changed.</div></div></div>
+    <div id="t-city"></div>
     ${j.hasText ? '' : stamp === 'manual' ? '<div class="note" style="margin:10px 0">You added this role without the posting text, so there are no posting-based suggestions. Edit your resume freely; the fact check still works.</div>' : '<div class="note" style="margin:10px 0">This run didn\'t save the posting text, so suggestions are based on the title only. Run Find my jobs again for full suggestions.</div>'}
     <div class="tailor">
       <aside class="t-side">
@@ -103,7 +105,7 @@ async function tailor(stamp, id) {
           <div id="t-versions"></div></div>
       </section>
     </div>`;
-  renderEditor(); renderSuggestions(); renderFacts(); renderVersions(); renderPreview();
+  renderEditor(); renderSuggestions(); renderFacts(); renderVersions(); renderPreview(); renderCity();
   window.scrollTo(0, 0);
   requestAnimationFrame(regrow);
   $('#t-base').onchange = async (e) => {
@@ -113,6 +115,7 @@ async function tailor(stamp, id) {
     catch (err) { toast(err.message, true); }
   };
   $('#t-all').onclick = applyAll;
+  $('#t-city').onclick = (e) => { const b = e.target.closest('[data-city]'); if (b) setCity(b.dataset.city); };
   $('#t-undo').onclick = () => { if (!T.undo.length) return; T.doc = JSON.parse(T.undo.pop()); T.snapAt = 0; $('#t-undo').disabled = !T.undo.length; changed(true); };
   for (const b of $$('[data-mode]')) b.onclick = () => { T.mode = b.dataset.mode; $('.t-main').className = `t-main mode-${T.mode}`; $$('[data-mode]').forEach((x) => x.classList.toggle('on', x === b)); fitFrame(); };
   for (const b of $$('[data-export]')) b.onclick = () => exportAs(b.dataset.export, b);
@@ -122,6 +125,34 @@ async function tailor(stamp, id) {
   ed.addEventListener('input', onEditInput);
   ed.addEventListener('click', onEditClick);
   window.onresize = () => { fitFrame(); regrow(); };
+}
+
+// ---------- her header city follows the job (lib/resume-tailor.mjs cityFollowsJob) ----------
+// The server sets it once per role; the button puts her own city back and it stays (the record travels with each save).
+function renderCity() {
+  const box = $('#t-city'), c = T.data.city;
+  if (!box) return;
+  const it = c ? TD.find(T.doc, c.itemId) : null;
+  const now = it ? String(it.text).trim() : '';
+  const back = c?.from && c.from !== c.to ? c.from : null;
+  if (!c || !it || (now === c.to && !back)) { box.innerHTML = ''; return; }
+  box.innerHTML = now === c.to
+    ? `<div class="note t-city">📍 City set to <b>${esc(c.to)}</b> for this ${esc(c.why)} (your resume said ${esc(back)}). <button class="btn ghost small" data-city="undo">↶ Keep ${esc(back)}</button></div>`
+    : `<div class="note t-city">📍 Your header says <b>${esc(now)}</b>; this is ${/^(LA|[AEIOU])/i.test(c.why) ? 'an' : 'a'} ${esc(c.why)}. <button class="btn ghost small" data-city="apply">Use ${esc(c.to)}</button></div>`;
+}
+function setCity(how) {
+  const c = T.data.city;
+  if (!c) return;
+  const back = c.from && c.from !== c.to ? c.from : null;
+  if (how === 'undo' && !back) return;
+  snapshot();
+  TD.set(T.doc, `text:${c.itemId}`, how === 'undo' ? back : c.to);
+  // The record says this role's city was set once; whatever she picks now stays.
+  T.data.draft.cityAuto = { to: c.to, from: c.from || '', at: new Date().toISOString() };
+  T.snapAt = 0;
+  changed(true);
+  renderCity();
+  toast(how === 'undo' ? `City back to ${back}` : `City set to ${c.to}`);
 }
 
 // ---------- editor ----------
@@ -328,7 +359,7 @@ async function exportAs(format, btn) {
   const label = btn.textContent;
   btn.textContent = format === 'pdf' ? 'Making the PDF…' : 'Saving…';
   try {
-    const r = await api('/api/tailor/export', { stamp: T.stamp, id: T.id, doc: T.doc, format, name: $('#t-name').value, pages: T.pages ?? null });
+    const r = await api('/api/tailor/export', { stamp: T.stamp, id: T.id, doc: T.doc, cityAuto: T.data.draft.cityAuto || null, format, name: $('#t-name').value, pages: T.pages ?? null });
     T.data.versions = r.versions;
     T.data.folder = r.file.split('/')[0];
     renderVersions();

@@ -1,4 +1,5 @@
-// Location tiers: la, la-remote, oc, remote-us, remote-unclear, or null (outside the search).
+// Location tiers: la, la-remote, sd, oc, remote-us, remote-unclear, or null (outside the search).
+// sd (San Diego County) has no remote variant: a San Diego role marked remote is still sd.
 
 const STATES = 'AL|AK|AZ|AR|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC';
 const STATE_NAMES = 'Alabama|Alaska|Arizona|Arkansas|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming';
@@ -6,6 +7,9 @@ const OTHER_STATE = new RegExp(`,\\s*(${STATES})\\b|\\b(${STATE_NAMES})\\b`);
 const CA = /\b(CA|California|Calif\.?)\b/;
 const NON_US = /\b(canada|mexico|uk|united kingdom|england|london|ireland|dublin|germany|berlin|france|paris|spain|madrid|barcelona|italy|netherlands|amsterdam|poland|india|bangalore|bengaluru|hyderabad|pune|singapore|japan|tokyo|korea|seoul|china|shanghai|beijing|hong kong|taiwan|australia|sydney|melbourne|brazil|são paulo|sao paulo|argentina|colombia|chile|philippines|manila|israel|tel aviv|emea|apac|latam|europe|toronto|vancouver|montreal|ontario|british columbia|quebec|portugal|lisbon|sweden|stockholm|denmark|norway|finland|switzerland|zurich|austria|vienna|belgium|czech|prague|romania|ukraine|turkey|istanbul|dubai|uae|saudi|south africa|nigeria|kenya|egypt|vietnam|thailand|indonesia|malaysia|new zealand|costa rica|guatemala|peru|uruguay)\b/i;
 const US = /\b(us|u\.s\.|usa|united states|u\.s\.a\.|north america|americas|nationwide|anywhere in the us)\b/i;
+
+// Which tier wins when a job lists several places (and which copy of a duplicate is kept).
+export const TIER_RANK = { la: 6, sd: 5, 'la-remote': 4, oc: 3, 'remote-us': 2, 'remote-unclear': 1 };
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -21,6 +25,7 @@ export function makeLocator(places) {
   };
   const la = build(places.la);
   const oc = build(places.oc);
+  const sd = build(places.sd || []);
   const laAbbrev = /(?<!,\s*)\bLA\b(?!\s*,?\s*\d)/; // "LA" as Los Angeles, not ", LA" (Louisiana)
 
   function inArea(s, area) {
@@ -33,13 +38,14 @@ export function makeLocator(places) {
     return false;
   }
 
-  // One location string -> 'la' | 'oc' | 'remote-us' | 'remote-unclear' | null
+  // One location string -> 'la' | 'la-remote' | 'sd' | 'oc' | 'remote-us' | 'remote-unclear' | null
   function classifyOne(raw) {
     const s = String(raw || '').trim();
     if (!s) return null;
     const isLA = inArea(s, la) || (laAbbrev.test(s) && !OTHER_STATE.test(s.replace(/\bLA\b/g, '')));
     const remote = /\bremote\b|work from home|\bwfh\b|anywhere/i.test(s);
     if (isLA) return remote ? 'la-remote' : 'la';
+    if (inArea(s, sd)) return 'sd';
     if (inArea(s, oc)) return 'oc';
     if (remote) {
       if (NON_US.test(s) && !US.test(s)) return null;
@@ -50,7 +56,7 @@ export function makeLocator(places) {
     return null;
   }
 
-  const RANK = { la: 5, 'la-remote': 4, oc: 3, 'remote-us': 2, 'remote-unclear': 1 };
+  const RANK = TIER_RANK;
 
   // Best tier across all of a job's locations, plus the workplace type.
   function classify(locations, workplace, text = '') {
