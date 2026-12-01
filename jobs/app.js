@@ -6,7 +6,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const enc = encodeURIComponent;
 const view = $('#view');
-const S = { saved: null, draft: null, errors: [], filters: { q: '', loc: '', pay: '0', sort: 'score', done: false, skip: false }, jobData: null };
+const S = { saved: null, draft: null, errors: [], filters: { q: '', loc: '', pay: '0', sort: 'score', done: false, skip: false, gaps: [], gfull: false }, jobData: null };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((x, k) => x[k], o); if (v === undefined) delete t[last]; else t[last] = v; };
@@ -70,7 +70,7 @@ function renderSavebar() {
 }
 
 // ---------- router ----------
-const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes, add, inbox };
+const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes, add, inbox, grow: growPage };
 async function route() {
   if (window.DATA && !window.DATA.isReady()) return window.DATA.showGate(); // web, not signed in yet
   const [r, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
@@ -197,13 +197,13 @@ function addedLine(a) {
   return `<div class="row added-line" style="margin-top:12px"><a class="btn soft small" href="#/add">➕ Add a role I found elsewhere</a>
     ${c?.total ? `<span class="muted small">Added by you: <b>${c.total}</b> (${c.bySource.map(([s, n]) => `${esc(s)} ${n}`).join(', ')})</span>` : ''}</div>`;
 }
-function cardHTML(j, run) {
-  return `<a class="jcard t-${j.tier}" href="#/job/${enc(run.stamp)}/${enc(j.id)}">${bubble(j)}
+function cardHTML(j, run, gap = null) {
+  return `<a class="jcard t-${j.tier}${gap?.star ? ' star' : ''}" href="#/job/${enc(run.stamp)}/${enc(j.id)}">${bubble(j)}
     <div class="ttl">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : j.source === 'himalayas' ? ' · via Himalayas' : ''}</div>
-    <div class="meta">${metaFor(j)}</div><div class="chips">${chipsFor(j, run.firstRun)}</div><span class="chev">›</span></a>`;
+    <div class="meta">${metaFor(j)}</div><div class="chips">${chipsFor(j, run.firstRun)}</div>${gap ? gapLine(gap) : ''}<span class="chev">›</span></a>`;
 }
 async function jobs(stamp) {
-  const r = await api(`/api/run${stamp ? `?stamp=${enc(stamp)}` : ''}`);
+  const [r] = await Promise.all([api(`/api/run${stamp ? `?stamp=${enc(stamp)}` : ''}`), gapReady()]);
   S.added = r.added || { roles: [], counts: { total: 0, bySource: [] } };
   if (!r.run) {
     view.innerHTML = `<div class="card empty"><div class="big">🌷</div><p>No runs yet.</p><a class="btn" href="#/home">Go find some jobs</a></div>${addedLine(S.added)}
@@ -221,7 +221,8 @@ async function jobs(stamp) {
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
       <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="sd">San Diego</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
       <select id="f-pay" aria-label="Pay"><option value="0">Any pay</option><option value="90000">Top pay ≥ $90k</option><option value="110000">Top pay ≥ $110k</option><option value="130000">Top pay ≥ $130k</option><option value="-1">Pay listed only</option></select>
-      <select id="f-sort" aria-label="Sort"><option value="score">Sort: best fit</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option></select>
+      <select id="f-sort" aria-label="Sort"><option value="score">Sort: best fit</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option><option value="payoff">Sort: gap payoff</option></select>
+      ${gapFilterHTML(run, f)}
       <label class="check"><input type="checkbox" id="f-done" ${f.done ? 'checked' : ''}> show applied</label>
       <label class="check"><input type="checkbox" id="f-skip" ${f.skip ? 'checked' : ''}> show skipped</label>
     </div>
@@ -232,13 +233,16 @@ async function jobs(stamp) {
     ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}${run.himalayasUsed || run.jobs.some((j) => j.source === 'himalayas') ? '<p class="small muted"><a href="https://himalayas.app" target="_blank" rel="noopener">Remote jobs from Himalayas</a></p>' : ''}`;
   $('#f-loc').value = f.loc; $('#f-pay').value = f.pay; $('#f-sort').value = f.sort;
   for (const id of ['q', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`).addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
+  bindGapFilter(f, renderList);
   renderList();
 }
 function renderList() {
   const run = S.run, f = S.filters;
   const q = f.q.trim().toLowerCase(), pay = Number(f.pay);
   const hiddenSkip = run.jobs.filter((j) => j.status === 'skip').length;
+  const gp = f.gaps?.length ? gapPayoffs(run, f.gaps) : null; // the Grow gap filter: what filling the picked gaps does per role
   const list = run.jobs.filter((j) => {
+    if (gp && (!gp.has(j.id) || (f.gfull && !gp.get(j.id).clearsAll))) return false;
     if (!f.done && DONE.includes(j.status)) return false;
     if (!f.skip && j.status === 'skip') return false;
     if (q && !`${j.title} ${j.company} ${j.matched.join(' ')} ${j.industry} ${j.locText}`.toLowerCase().includes(q)) return false;
@@ -250,15 +254,18 @@ function renderList() {
     if (pay > 0 && j.payMax < pay) return false;
     return true;
   });
-  const by = { score: (a, b) => b.score - a.score, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax };
-  list.sort(by[f.sort]);
+  const by = {
+    score: (a, b) => b.score - a.score, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax,
+    payoff: (a, b) => (gp ? (gp.get(b.id)?.gain || 0) - (gp.get(a.id)?.gain || 0) : 0) || b.score - a.score,
+  };
+  list.sort(by[f.sort] || by.score);
   const SECTIONS = [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
     ['stretch', 'Stretch', 'a reach: senior title, 4–5 years, a degree ask or similar'], ['more', 'More', 'kept by the filters, lower score']];
-  let html = run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '';
+  let html = (gp ? gapSummary(gp, f, run) : '') + (run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '');
   for (const [key, name, sub] of SECTIONS) {
     if (key === 'new' && run.firstRun) continue;
     const items = key === 'new' ? list.filter((j) => j.isNew && j.tier !== 'more') : list.filter((j) => j.tier === key);
-    const body = items.length ? `<div class="cards">${items.map((j) => cardHTML(j, run)).join('')}</div>` : `<p class="empty">${key === 'new' ? 'Nothing new since the last run. 🌙' : 'None here right now.'}</p>`;
+    const body = items.length ? `<div class="cards">${items.map((j) => cardHTML(j, run, gp?.get(j.id))).join('')}</div>` : `<p class="empty">${key === 'new' ? 'Nothing new since the last run. 🌙' : 'None here right now.'}</p>`;
     const head = `<h2>${name} <small>${items.length} · ${sub}</small></h2>`;
     html += key === 'more' ? `<details class="more-sec"><summary>${head}</summary>${body}</details>` : head + body;
   }

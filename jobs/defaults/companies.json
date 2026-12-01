@@ -22,6 +22,13 @@
    "area": "LA"
   },
   {
+   "name": "Acadia Pharmaceuticals",
+   "ats": "greenhouse",
+   "slug": "acadiapharmaceuticals",
+   "industry": "biotech",
+   "area": "SD"
+  },
+  {
    "name": "Acorns",
    "ats": "ashby",
    "slug": "acorns",
@@ -400,6 +407,13 @@
    "area": "LA"
   },
   {
+   "name": "Daybreak Game Company",
+   "ats": "greenhouse",
+   "slug": "daybreakgames",
+   "industry": "gaming",
+   "area": "SD"
+  },
+  {
    "name": "Deel",
    "ats": "ashby",
    "slug": "deel",
@@ -499,6 +513,13 @@
    "area": "LA"
   },
   {
+   "name": "Element Biosciences",
+   "ats": "greenhouse",
+   "slug": "elementbiosciences",
+   "industry": "biotech",
+   "area": "SD"
+  },
+  {
    "name": "Emergence AI",
    "ats": "greenhouse",
    "slug": "emergenceai",
@@ -525,6 +546,13 @@
    "slug": "epirus",
    "industry": "aerospace",
    "area": "LA"
+  },
+  {
+   "name": "Erasca",
+   "ats": "greenhouse",
+   "slug": "erasca",
+   "industry": "biotech",
+   "area": "SD"
   },
   {
    "name": "Even",
@@ -581,6 +609,13 @@
    "slug": "fashionnova",
    "industry": "fashion",
    "area": "LA"
+  },
+  {
+   "name": "Fate Therapeutics",
+   "ats": "lever",
+   "slug": "fatetherapeutics",
+   "industry": "biotech",
+   "area": "SD"
   },
   {
    "name": "Fathom Events",
@@ -715,6 +750,13 @@
    "slug": "gopuff",
    "industry": "ecommerce",
    "area": "LA"
+  },
+  {
+   "name": "Gossamer Bio",
+   "ats": "greenhouse",
+   "slug": "gossamerbio",
+   "industry": "biotech",
+   "area": "SD"
   },
   {
    "name": "Grafana Labs",
@@ -964,6 +1006,13 @@
    "area": "LA"
   },
   {
+   "name": "Kura Oncology",
+   "ats": "greenhouse",
+   "slug": "kuraoncology",
+   "industry": "biotech",
+   "area": "SD"
+  },
+  {
    "name": "LA28",
    "ats": "greenhouse",
    "slug": "la28careers",
@@ -1053,6 +1102,13 @@
    "slug": "madhive",
    "industry": "adtech",
    "area": "LA"
+  },
+  {
+   "name": "Maravai LifeSciences",
+   "ats": "greenhouse",
+   "slug": "maravailifesciences",
+   "industry": "biotech",
+   "area": "SD"
   },
   {
    "name": "MasterClass",
@@ -1589,6 +1645,13 @@
    "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
   },
   {
+   "name": "Singular Genomics",
+   "ats": "greenhouse",
+   "slug": "singulargenomics",
+   "industry": "biotech",
+   "area": "SD"
+  },
+  {
    "name": "Skydance",
    "ats": "lever",
    "slug": "skydance",
@@ -1899,6 +1962,13 @@
    "slug": "twitch",
    "industry": "streaming",
    "area": "LA"
+  },
+  {
+   "name": "Tyra Biosciences",
+   "ats": "ashby",
+   "slug": "tyrabiosciences",
+   "industry": "biotech",
+   "area": "SD"
   },
   {
    "name": "Udemy",

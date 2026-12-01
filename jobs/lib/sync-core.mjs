@@ -3,6 +3,7 @@
 // resume flow from the desktop up; tracker rows, settings, drafts, versions, uploads and queue go both ways.
 //
 //   settings/search, settings/companies, settings/defaults   { v: JSON, hash, updatedAt, by }
+//   settings/grow                                             her skill-tree progress (data/grow.json on the desktop), same shape
 //   runs/{stamp}                                              { v: JSON header, stamp, runAt, where, kept, updatedAt, by }
 //   runs/{stamp}/jobs/{jobId}                                 { v: JSON role (posting text included), id, score, tier }
 //   tracker/{jobId}                                           the tracker.csv row + updatedAt, by
@@ -67,7 +68,7 @@ export function planSync(local, remote, { now = new Date().toISOString() } = {})
   const push = [];
   const pull = { tracker: [], settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [] };
 
-  for (const key of ['search', 'companies']) {
+  for (const key of ['search', 'companies', 'grow']) {
     const l = local.settings?.[key], r = remote.settings?.[key];
     if (!l?.value) { if (r) pull.settings[key] = true; continue; }
     const h = hashOf(l.value);

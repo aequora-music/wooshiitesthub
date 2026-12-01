@@ -9,6 +9,8 @@ import { makeCloud } from './lib/cloud-api.mjs';
 import { makeGetJSON, pool } from './lib/http.mjs';
 import { inboxQuery, fromGmail, sortInbox } from './lib/inbox-core.mjs';
 import { fromDoc, renderHTML, renderText, buildDocx } from './lib/resume-core.mjs';
+import * as SKILLTREE from './lib/skilltree-core.mjs';
+window.SKILLTREE = SKILLTREE; // the Grow tab and the My jobs gap filter run the same model as the server
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0';
 const DOCX = 'vendor/docx-9.16.2.iife.js';
@@ -33,7 +35,7 @@ async function localApi(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { data: j });
   return j;
 }
-const MUTATING = /^\/api\/(tracker|settings|companies\/(toggle|add|accept)|prep\/queue|tailor\/(save|base|export)|resume\/upload|manual\/add)/;
+const MUTATING = /^\/api\/(tracker|settings|companies\/(toggle|add|accept)|prep\/queue|tailor\/(save|base|export)|resume\/upload|manual\/add|grow)/;
 async function api(path, body) {
   if (DOOR === 'desktop') {
     const out = await localApi(path, body);

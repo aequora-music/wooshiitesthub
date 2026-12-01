@@ -15,6 +15,7 @@ import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
 import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
 import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
+import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-core.mjs';
 
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
 const DONE = ['applied', 'interview', 'offer'];
@@ -92,13 +93,16 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     const rows = trackerRows();
     const statusOf = trackerIndex(rows);
     const notes = new Map(rows.map((r) => [r.job_id, r.notes || '']));
+    const needs = makeNeeds(search()?.skills || [], growDoc());
     return run.jobs.map((j) => {
       const status = statusOf({ id: j.id, key: j.key || jobKey(j) }) || 'new';
       const { text, ...rest } = j;
       const q = M.queue.get(j.id);
-      return { ...rest, status, notes: notes.get(j.id) || '', isNew: !!j.firstThisRun && !run.firstRun && !DONE.includes(status), hasPacket: M.packets.has(j.id), queued: !!q && !q.done, hasText: !!text };
+      return { ...rest, status, notes: notes.get(j.id) || '', isNew: !!j.firstThisRun && !run.firstRun && !DONE.includes(status), hasPacket: M.packets.has(j.id), queued: !!q && !q.done, hasText: !!text, grow: text ? needs(j) : null };
     });
   }
+  // Her Grow progress (the skill tree) lives in settings/grow and syncs like the other settings.
+  const growDoc = () => setting('grow') || emptyGrow();
   const packetFor = (j) => { const p = M.packets.get(j.id); return p ? { path: p.path, md: p.md, kind: p.kind } : null; };
 
   // ---------- tailor ----------
@@ -394,6 +398,16 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       M.queue.set(j.id, data);
       return { ok: true, count: open() };
     },
+    'GET /api/grow': () => ({ grow: growDoc(), settings: growSettings(search() || {}) }),
+    'POST /api/grow': async ({ body }) => {
+      const check = validateGrow(body?.grow);
+      if (!check.ok) throw new CloudError('Some progress needs fixing', { errors: check.errors });
+      const grow = { ...check.value, updatedAt: iso() };
+      const data = { v: pack(grow), hash: hashOf(grow), updatedAt: grow.updatedAt, by: device };
+      await db.set('settings/grow', data);
+      M.settings.set('grow', data);
+      return { ok: true, grow };
+    },
     'POST /api/hunt': () => ({ ok: true, started: startHunt(), running: true }),
     // Responses hub: her roles to match replies against (latest run, roles she added, tracker), and the ids she marked done.
     'GET /api/inbox/roles': async () => {
@@ -518,7 +532,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   function remoteView() {
     const s = (k) => { const d = M.settings.get(k); return d ? { hash: d.hash, updatedAt: d.updatedAt } : null; };
     return {
-      settings: { search: s('search'), companies: s('companies'), defaults: s('defaults') },
+      settings: { search: s('search'), companies: s('companies'), defaults: s('defaults'), grow: s('grow') },
       runs: new Set(M.runs.keys()),
       tracker: new Map([...M.tracker].map(([id, r]) => [id, r])),
       resumeHash: M.resume.get('main')?.hash || null,
