@@ -1,0 +1,657 @@
+{
+ "_about": "Neutral settings for the public web build. Your own settings, skills and resume arrive from your account after you sign in.",
+ "payFloorAnnual": 80000,
+ "payFullScoreAnnual": 110000,
+ "payZeroScoreAnnual": 70000,
+ "contractMinHourly": 40,
+ "contractRoles": "keep",
+ "maxAgeDays": 21,
+ "freshHours": 48,
+ "topN": 12,
+ "concurrency": 4,
+ "seniorUnknownYears": "drop",
+ "yearsLimits": {
+  "dropFrom": 6,
+  "stretchFrom": 4,
+  "seniorMax": 4
+ },
+ "titleGroups": [
+  {
+   "name": "core analyst",
+   "points": 30,
+   "pattern": "\\b(data|reporting|insights?|product|marketing|growth|bi|business intelligence|analytics|people|hr|customer|consumer|revenue|sales|financial planning|fp&a|operations data|commercial|content|audience|media|healthcare data|clinical data|digital) (data )?analyst\\b|\\banalyst,? (data|analytics|business intelligence|bi|insights|reporting)\\b|\\bdata analytics (analyst|specialist|associate)\\b|\\banalytics (specialist|associate)\\b"
+  },
+  {
+   "name": "BI and analytics engineering",
+   "points": 30,
+   "pattern": "\\b(business intelligence|bi)\\b(\\s*\\(bi\\))?(\\s+[a-z&]+)?\\s+(developer|engineer|engineering|specialist|analyst|consultant|architect)\\b|\\b(business intelligence|bi)\\b(s*(bi))?(s+[a-z&]+)?s+(developer|engineer|specialist|analyst|consultant|architect)\\b|\\b(business intelligence|bi|analytics|tableau|power bi|reporting) (developer|engineer|specialist|analyst)\\b|\\banalytics engineer|\\bdata visuali[sz]ation (specialist|analyst|developer|engineer)\\b"
+  },
+  {
+   "name": "data scientist (analytics track)",
+   "points": 24,
+   "pattern": "\\b(data scientist|decision scientist)\\b.*\\b(analytics|product|insights|marketing|growth)\\b|\\b(product|analytics|marketing|growth|decision) (data )?scien"
+  },
+  {
+   "name": "data scientist",
+   "points": 18,
+   "pattern": "\\b(data scientist|data science (analyst|associate))\\b"
+  },
+  {
+   "name": "quantitative analyst",
+   "points": 16,
+   "pattern": "\\bquantitative (research )?analyst\\b|\\bquant analyst\\b|\\bstatistician\\b"
+  },
+  {
+   "name": "business or operations analyst (needs SQL/BI)",
+   "points": 16,
+   "needsBI": true,
+   "pattern": "\\b(business|operations|strategy|systems|business systems|strategy and operations|bizops|pricing|supply chain|merchandising|planning|finance|financial|risk|fraud|compliance|research|ecommerce|e-commerce|crm|lifecycle|retention|performance|program|data) analyst\\b|\\banalyst\\b"
+  }
+ ],
+ "juniorPattern": "\\b(junior|jr\\.?|entry[- ]level|associate|analyst i\\b|scientist i\\b| i$|new grad|early career)",
+ "juniorBonus": 3,
+ "titleOut": [
+  {
+   "reason": "teaching or coaching",
+   "pattern": "\\b(instructor|teacher|tutor|trainer|coach|teaching assistant|curriculum|mentor|captain|professor|lecturer|faculty)\\b|\\bTA\\b"
+  },
+  {
+   "reason": "fellowship, internship or program",
+   "pattern": "\\b(fellow|fellowship|apprentice|apprenticeship|interns?|internship|co-?op|graduate program|rotational program|summer analyst)\\b"
+  },
+  {
+   "reason": "part-time or volunteer",
+   "pattern": "\\b(part[- ]time|volunteer|per diem|seasonal)\\b"
+  },
+  {
+   "reason": "low-skill data work",
+   "pattern": "\\b(data entry|data collection|data collector|annotat\\w*|label(l)?ing|labeler|transcri\\w*|data tagger|clerk)\\b"
+  },
+  {
+   "reason": "AI training gig",
+   "pattern": "\\b(ai trainer|ai tutor|rlhf|ai data trainer|model trainer|freelance|gig)\\b"
+  },
+  {
+   "reason": "sales or commission role",
+   "pattern": "\\b(account executive|sales (representative|rep|associate|executive|development|consultant|specialist)|business development|sdr|bdr|commission)\\b"
+  },
+  {
+   "reason": "too senior (title)",
+   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner|manager|mgr)\\b"
+  },
+  {
+   "reason": "not a data role",
+   "pattern": "\\b(software engineer|backend|front[- ]end|full[- ]stack|devops|site reliability|security analyst|soc analyst|cyber|penetration|network|it support|help ?desk|recruiter|designer|nurse|physician|pharmacist|therapist|counsel|attorney|paralegal|accountant|bookkeeper|payroll|machine learning engineer|ml engineer|research scientist|applied scientist|ai engineer|mlops|data engineer|database administrator|dba|platform engineer|cloud engineer|investment analyst|enforcement|threat|trust (and|&) safety|investigator|engineering analyst|structural analyst|stress analyst|thermal analyst|propulsion analyst|thermofluids|equity research|credit analyst|underwriter|actuar\\w*|claims|loan|investment banking|private equity|venture)\\b"
+  }
+ ],
+ "seniorPattern": "\\b(senior|sr\\.?|lead|level iii|iii\\b|level 3)",
+ "descriptionOut": [
+  {
+   "reason": "commission-only pay",
+   "pattern": "\\b(commission[- ]only|100% commission|1099 contractor)\\b"
+  }
+ ],
+ "ghostPatterns": "\\b(talent pool|talent community|pipeline (role|requisition|posting)|future opportunit\\w*|evergreen (role|posting|requisition)|general application|not (a|an) (active|current) (opening|position))\\b",
+ "places": {
+  "la": [
+   "Los Angeles",
+   "Downtown LA",
+   "DTLA",
+   "Greater Los Angeles",
+   "LA Metro",
+   "Santa Monica",
+   "Culver City",
+   "Playa Vista",
+   "Playa del Rey",
+   "Venice",
+   "Marina del Rey",
+   "El Segundo",
+   "Hawthorne",
+   "Manhattan Beach",
+   "Hermosa Beach",
+   "Redondo Beach",
+   "Torrance",
+   "Long Beach",
+   "Burbank",
+   "Glendale",
+   "Pasadena",
+   "Universal City",
+   "Sherman Oaks",
+   "Studio City",
+   "North Hollywood",
+   "Hollywood",
+   "Encino",
+   "Van Nuys",
+   "Woodland Hills",
+   "Calabasas",
+   "Chatsworth",
+   "Northridge",
+   "Santa Clarita",
+   "Valencia",
+   "West Hollywood",
+   "Beverly Hills",
+   "Century City",
+   "Westwood",
+   "Brentwood",
+   "Inglewood",
+   "Westchester",
+   "Gardena",
+   "Carson",
+   "Compton",
+   "Downey",
+   "Cerritos",
+   "Commerce",
+   "Vernon",
+   "City of Industry",
+   "Monterey Park",
+   "Alhambra",
+   "Arcadia",
+   "Monrovia",
+   "Irwindale",
+   "San Gabriel",
+   "West Covina",
+   "Pomona",
+   "Diamond Bar",
+   "Lakewood",
+   "Lynwood",
+   "South Gate",
+   "San Pedro",
+   "Wilmington",
+   "Palos Verdes",
+   "Malibu",
+   "Pacific Palisades",
+   "Agoura Hills",
+   "Westlake Village",
+   "Thousand Oaks",
+   "LAX",
+   "Silver Lake",
+   "Los Feliz",
+   "Eagle Rock",
+   "Highland Park",
+   "Atwater Village",
+   "Arts District",
+   "El Monte",
+   "Whittier",
+   "Norwalk",
+   "Bellflower",
+   "Signal Hill",
+   "Lomita",
+   "Lawndale",
+   "Rosemead",
+   "Temple City",
+   "Sierra Madre",
+   "La Canada Flintridge",
+   "San Fernando",
+   "Sun Valley",
+   "Canoga Park",
+   "Reseda",
+   "Tarzana",
+   "Mar Vista",
+   "Palms",
+   "Koreatown",
+   "Echo Park",
+   "Boyle Heights"
+  ],
+  "oc": [
+   "Orange County",
+   "Irvine",
+   "Costa Mesa",
+   "Newport Beach",
+   "Santa Ana",
+   "Anaheim",
+   "Orange",
+   "Tustin",
+   "Huntington Beach",
+   "Fullerton",
+   "Lake Forest",
+   "Aliso Viejo",
+   "Mission Viejo",
+   "Laguna Hills",
+   "Laguna Niguel",
+   "Laguna Beach",
+   "Foothill Ranch",
+   "Brea",
+   "Cypress",
+   "Garden Grove",
+   "Fountain Valley",
+   "Seal Beach",
+   "Buena Park",
+   "Yorba Linda",
+   "Rancho Santa Margarita",
+   "San Clemente",
+   "Dana Point",
+   "Westminster",
+   "Placentia",
+   "La Habra",
+   "Los Alamitos",
+   "San Juan Capistrano",
+   "Ladera Ranch"
+  ],
+  "ambiguous": [
+   "Venice",
+   "Orange",
+   "Commerce",
+   "Glendale",
+   "Pasadena",
+   "Burbank",
+   "Long Beach",
+   "Hawthorne",
+   "Lakewood",
+   "Arcadia",
+   "Westminster",
+   "Cypress",
+   "Wilmington",
+   "Carson",
+   "Compton",
+   "Hollywood",
+   "Brentwood",
+   "Westchester",
+   "Inglewood",
+   "Valencia",
+   "Palms",
+   "Vernon",
+   "Downey",
+   "Whittier",
+   "Norwalk",
+   "Monrovia",
+   "Westwood"
+  ]
+ },
+ "areas": {
+  "la": true,
+  "oc": true,
+  "remote": true
+ },
+ "locationPoints": {
+  "la": 15,
+  "la-remote": 13,
+  "oc": 8,
+  "remote-us": 5,
+  "remote-unclear": 2
+ },
+ "freshness": [
+  {
+   "maxHours": 48,
+   "points": 15,
+   "label": "under 48 h"
+  },
+  {
+   "maxHours": 96,
+   "points": 10,
+   "label": "2-4 days"
+  },
+  {
+   "maxHours": 168,
+   "points": 7,
+   "label": "4-7 days"
+  },
+  {
+   "maxHours": 336,
+   "points": 4,
+   "label": "1-2 weeks"
+  },
+  {
+   "maxHours": 504,
+   "points": 1,
+   "label": "2-3 weeks"
+  }
+ ],
+ "yearsPoints": {
+  "le3": 10,
+  "unknown": 6,
+  "stretch": 2
+ },
+ "payPointsMax": 15,
+ "skillsPointsMax": 25,
+ "gapPenaltyEach": 2,
+ "gapPenaltyMax": 8,
+ "modelingHeavyMin": 3,
+ "modelingTerms": [
+  "machine learning|\\bml\\b",
+  "predictive model|statistical model|propensity|uplift",
+  "regression|classification|clustering",
+  "causal inference|causal",
+  "experiment|a/b test|\\bab test",
+  "bayesian|time[- ]series|forecast",
+  "optimization|simulation|operations research",
+  "deep learning|neural|\\bnlp\\b|computer vision|\\bllm",
+  "xgboost|\\bgbm\\b|gradient boost|random forest|recommend"
+ ],
+ "penalties": {
+  "stretch": 8,
+  "staffing": 10,
+  "ghost": 6,
+  "repost": 4,
+  "noPayInCA": 2,
+  "contract": 3,
+  "remoteUnclear": 0,
+  "modelingHeavy": 6,
+  "noCoreTool": 10,
+  "payEstimateUnderFloor": 4,
+  "clearance": 0
+ },
+ "bonuses": {
+  "preferredIndustry": 5,
+  "pastTie": 10
+ },
+ "preferredIndustries": [],
+ "pastTies": [],
+ "staffingAgencies": "\\b(robert half|protiviti staffing|teksystems|tek systems|insight global|randstad|kforce|apex systems|apex group|cybercoders|jobot|motion recruitment|aerotek|adecco|manpower|manpowergroup|tek ninjas|cella|kelly|kelly services|hays|aston carter|beacon hill|vaco|creative circle|collabera|mindlance|diverse lynx|infosys bpm|tata consultancy|cognizant|wipro|tech mahindra|hcl|ltimindtree|akkodis|modis|spherion|express employment|volt|yoh|judge group|addison group|signature consultants|harvey nash|nigel frank|jefferson frank|the planet group|russell tobin|syntricate|mastech|igate|hire ?quest|lhh|korn ferry|michael page|page group|talentburst|stellar consulting|net2source|pyramid consulting|ust global|artech|tekfortune|amerit|bayside solutions|ascendion|eliassen|optomi|harnham|recruit|staffing|talent solutions)\\b",
+ "gigPlatforms": "\\b(outlier|dataannotation|data annotation tech|alignerr|mercor|turing|remotasks|scale ai|appen|telus international|toloka|clickworker|invisible technologies|micro1|surge ai|handshake ai|synergisticit|revature|skillstorm|fdm group)\\b",
+ "phdRolePattern": "scien|quant",
+ "skills": [
+  {
+   "key": "SQL",
+   "pattern": "\\bsql\\b|\\bt-sql\\b|\\bpostgres\\w*|\\bmysql\\b|sql server|\\bredshift\\b",
+   "weight": 6,
+   "has": true
+  },
+  {
+   "key": "BigQuery",
+   "pattern": "\\bbig ?query\\b|\\bgcp\\b|google cloud",
+   "weight": 4,
+   "has": true
+  },
+  {
+   "key": "MySQL",
+   "pattern": "\\bmysql\\b",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "Tableau",
+   "pattern": "\\btableau\\b",
+   "weight": 5,
+   "has": true
+  },
+  {
+   "key": "Power BI",
+   "pattern": "\\bpower ?bi\\b|\\bdax\\b",
+   "weight": 3,
+   "has": true
+  },
+  {
+   "key": "Excel",
+   "pattern": "\\bexcel\\b|spreadsheet|google sheets|pivot table|vlookup|xlookup",
+   "weight": 3,
+   "has": true
+  },
+  {
+   "key": "Power Query",
+   "pattern": "power query",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "VBA",
+   "pattern": "\\bvba\\b|macros?\\b",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "Python",
+   "pattern": "\\bpython\\b|\\bpandas\\b|\\bnumpy\\b",
+   "weight": 4,
+   "has": true
+  },
+  {
+   "key": "scikit-learn",
+   "pattern": "scikit|sklearn",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "R",
+   "pattern": "\\bR\\b(?![&/-])|\\brstudio\\b|\\btidyverse\\b",
+   "weight": 2,
+   "has": true,
+   "caseSensitive": true
+  },
+  {
+   "key": "Jira",
+   "pattern": "\\bjira\\b",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "dashboards",
+   "pattern": "dashboard",
+   "weight": 3,
+   "has": true
+  },
+  {
+   "key": "KPIs",
+   "pattern": "\\bkpis?\\b|key performance indicator|metrics definition|define metrics",
+   "weight": 2,
+   "has": true
+  },
+  {
+   "key": "data validation / QA",
+   "pattern": "data (quality|validation|integrity|accuracy)|\\bqa\\b|audit",
+   "weight": 2,
+   "has": true
+  },
+  {
+   "key": "stakeholders",
+   "pattern": "stakeholder|cross-functional|business partners",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "data pipelines / ETL",
+   "pattern": "\\betl\\b|\\belt\\b|data pipeline|pipelines",
+   "weight": 2,
+   "has": true
+  },
+  {
+   "key": "data modeling",
+   "pattern": "data model(l)?ing|dimensional model|star schema",
+   "weight": 2,
+   "has": true
+  },
+  {
+   "key": "Google Workspace",
+   "pattern": "google workspace|g suite|gsuite",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "statistics",
+   "pattern": "\\bstatistic(s|al)\\b|regression|hypothesis test",
+   "weight": 1,
+   "has": true
+  },
+  {
+   "key": "Looker / LookML",
+   "pattern": "\\blooker\\b|lookml",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "dbt",
+   "pattern": "\\bdbt\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Snowflake",
+   "pattern": "\\bsnowflake\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Databricks / Spark",
+   "pattern": "\\bdatabricks\\b|\\bspark\\b|pyspark",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Airflow",
+   "pattern": "\\bairflow\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "A/B testing",
+   "pattern": "a/b test|ab test|experimentation|experiment design|causal inference",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Amplitude / Mixpanel",
+   "pattern": "\\bamplitude\\b|\\bmixpanel\\b|\\bheap\\b|google analytics|\\bga4\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Salesforce",
+   "pattern": "\\bsalesforce\\b|\\bsfdc\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "SAS / SPSS / Stata",
+   "pattern": "\\bsas\\b|\\bspss\\b|\\bstata\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "AWS",
+   "pattern": "\\baws\\b|amazon web services",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Mode / Sigma / Hex",
+   "pattern": "\\bmode analytics\\b|\\bsigma computing\\b|\\bhex\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "forecasting / ML modeling",
+   "pattern": "forecast|machine learning|predictive model",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Alteryx",
+   "pattern": "\\balteryx\\b",
+   "weight": 0,
+   "has": true
+  }
+ ],
+ "industries": [
+  "tech",
+  "media",
+  "entertainment",
+  "gaming",
+  "streaming",
+  "music",
+  "consumer",
+  "beauty",
+  "fashion",
+  "health",
+  "healthtech",
+  "biotech",
+  "fintech",
+  "insurance",
+  "aerospace",
+  "space",
+  "sports",
+  "ecommerce",
+  "adtech",
+  "agency",
+  "consulting",
+  "automotive",
+  "proptech",
+  "food",
+  "education",
+  "nonprofit",
+  "government",
+  "other"
+ ],
+ "tiers": {
+  "applyTodayMinScore": 65,
+  "applyTodayMaxAgeHours": 168,
+  "strongMinScore": 45,
+  "stretchMinScore": 35,
+  "listMinScore": 25
+ },
+ "adzuna": {
+  "param": "title_only",
+  "what": [
+   "data analyst",
+   "business intelligence",
+   "bi analyst",
+   "bi developer",
+   "data scientist",
+   "data science",
+   "analytics engineer",
+   "product analyst",
+   "reporting analyst",
+   "marketing analyst",
+   "insights analyst",
+   "analytics analyst",
+   "decision scientist",
+   "sql analyst",
+   "tableau"
+  ],
+  "where": "Los Angeles, California",
+  "distanceKm": 50,
+  "pages": 3,
+  "resultsPerPage": 50,
+  "_note": "title_only matches every word in the job title. Each term costs 1 call per 50 results; the plan allows 500 calls a day."
+ },
+ "usajobs": {
+  "location": "Los Angeles, California",
+  "radiusMiles": 50,
+  "jobCategoryCodes": [
+   "0343",
+   "1515",
+   "1530",
+   "1560",
+   "0301",
+   "2210"
+  ],
+  "keyword": "data"
+ },
+ "manualSearches": [
+  {
+   "label": "LinkedIn: data analyst, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=data%20analyst&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "LinkedIn: business intelligence analyst, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=business%20intelligence%20analyst&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "LinkedIn: data scientist, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=data%20scientist&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "LinkedIn: product analyst OR analytics engineer, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=%22product%20analyst%22%20OR%20%22analytics%20engineer%22&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "Indeed: data analyst, LA, last 24 h",
+   "url": "https://www.indeed.com/jobs?q=data+analyst&l=Los+Angeles%2C+CA&fromage=1&sort=date"
+  },
+  {
+   "label": "Indeed: business intelligence, LA, last 24 h",
+   "url": "https://www.indeed.com/jobs?q=business+intelligence+analyst&l=Los+Angeles%2C+CA&fromage=1&sort=date"
+  },
+  {
+   "label": "Indeed: data scientist, LA, last 24 h",
+   "url": "https://www.indeed.com/jobs?q=data+scientist&l=Los+Angeles%2C+CA&fromage=1&sort=date"
+  },
+  {
+   "label": "Google Jobs: data analyst in Los Angeles",
+   "url": "https://www.google.com/search?q=data+analyst+jobs+in+Los+Angeles+since+yesterday&ibp=htl;jobs"
+  },
+  {
+   "label": "Google Jobs: BI analyst in Los Angeles",
+   "url": "https://www.google.com/search?q=business+intelligence+analyst+jobs+in+Los+Angeles+since+yesterday&ibp=htl;jobs"
+  }
+ ],
+ "clearancePattern": "\\b(secret|top secret|ts/sci|ts-sci|security|dod|government) clearance\\b|\\bclearance (required|level)\\b"
+}

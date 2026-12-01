@@ -1,0 +1,2103 @@
+{
+ "companies": [
+  {
+   "name": "2K",
+   "ats": "greenhouse",
+   "slug": "2k",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "2U",
+   "ats": "greenhouse",
+   "slug": "2u",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "A24",
+   "ats": "greenhouse",
+   "slug": "a24",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Acorns",
+   "ats": "ashby",
+   "slug": "acorns",
+   "industry": "fintech",
+   "area": "OC"
+  },
+  {
+   "name": "AEG Worldwide",
+   "ats": "greenhouse",
+   "slug": "aegworldwide",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Affirm",
+   "ats": "greenhouse",
+   "slug": "affirm",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Airbnb",
+   "ats": "greenhouse",
+   "slug": "airbnb",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Alo Yoga",
+   "ats": "greenhouse",
+   "slug": "aloyoga",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Amplitude",
+   "ats": "ashby",
+   "slug": "amplitude",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Angi",
+   "ats": "ashby",
+   "slug": "angi",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Anomaly",
+   "ats": "lever",
+   "slug": "anomaly",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Anthropic",
+   "ats": "greenhouse",
+   "slug": "anthropic",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Apex Space",
+   "ats": "greenhouse",
+   "slug": "apex",
+   "industry": "space",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "AppLovin",
+   "ats": "greenhouse",
+   "slug": "applovin",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Attentive",
+   "ats": "greenhouse",
+   "slug": "attentive",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Bandai Namco",
+   "ats": "greenhouse",
+   "slug": "bandainamco",
+   "industry": "gaming",
+   "area": "OC"
+  },
+  {
+   "name": "Bethesda",
+   "ats": "greenhouse",
+   "slug": "bethesda",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Better Mortgage",
+   "ats": "ashby",
+   "slug": "better-mortgage",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Beyond Meat",
+   "ats": "greenhouse",
+   "slug": "beyond",
+   "industry": "food",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Bill.com",
+   "ats": "greenhouse",
+   "slug": "billcom",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Bird",
+   "ats": "greenhouse",
+   "slug": "bird",
+   "industry": "automotive",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Block",
+   "ats": "greenhouse",
+   "slug": "block",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Blue Shield of California",
+   "ats": "lever",
+   "slug": "blue",
+   "industry": "insurance",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Boingo Wireless",
+   "ats": "greenhouse",
+   "slug": "boingo",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Bolt",
+   "ats": "ashby",
+   "slug": "bolt",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Bombas LA",
+   "ats": "greenhouse",
+   "slug": "bombas",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Boulevard",
+   "ats": "greenhouse",
+   "slug": "boulevard",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Braze",
+   "ats": "greenhouse",
+   "slug": "braze",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Brex",
+   "ats": "greenhouse",
+   "slug": "brex",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Bungie",
+   "ats": "greenhouse",
+   "slug": "bungie",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "BuzzFeed",
+   "ats": "greenhouse",
+   "slug": "buzzfeed",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Calm",
+   "ats": "greenhouse",
+   "slug": "calm",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Cameo",
+   "ats": "greenhouse",
+   "slug": "cameo",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Capital Group",
+   "ats": "lever",
+   "slug": "capital",
+   "industry": "fintech",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Capricor Therapeutics",
+   "ats": "lever",
+   "slug": "capricor",
+   "industry": "biotech",
+   "area": "LA"
+  },
+  {
+   "name": "Capsule",
+   "ats": "ashby",
+   "slug": "capsule",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Carbon Health",
+   "ats": "ashby",
+   "slug": "carbonhealth",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Carvana",
+   "ats": "greenhouse",
+   "slug": "carvana",
+   "industry": "automotive",
+   "area": "LA"
+  },
+  {
+   "name": "Cerebras",
+   "ats": "ashby",
+   "slug": "cerebras",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Cheddar Inc",
+   "ats": "greenhouse",
+   "slug": "cheddar",
+   "industry": "media",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Chime",
+   "ats": "greenhouse",
+   "slug": "chime",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "ChowNow",
+   "ats": "lever",
+   "slug": "chownow",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "CIM Group",
+   "ats": "lever",
+   "slug": "cimgroup",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Cloudflare",
+   "ats": "greenhouse",
+   "slug": "cloudflare",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Clutch",
+   "ats": "greenhouse",
+   "slug": "clutch",
+   "industry": "automotive",
+   "area": "LA"
+  },
+  {
+   "name": "Coinbase",
+   "ats": "greenhouse",
+   "slug": "coinbase",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Cornerstone OnDemand",
+   "ats": "greenhouse",
+   "slug": "cornerstone",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Course Hero",
+   "ats": "greenhouse",
+   "slug": "coursehero",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Coursera",
+   "ats": "greenhouse",
+   "slug": "coursera",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Crunchyroll",
+   "ats": "greenhouse",
+   "slug": "crunchyroll",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Current",
+   "ats": "greenhouse",
+   "slug": "current",
+   "industry": "fintech",
+   "area": "remote"
+  },
+  {
+   "name": "Dapper Labs",
+   "ats": "ashby",
+   "slug": "dapper",
+   "industry": "gaming",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Databricks",
+   "ats": "greenhouse",
+   "slug": "databricks",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Datadog",
+   "ats": "greenhouse",
+   "slug": "datadog",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Dave",
+   "ats": "ashby",
+   "slug": "dave",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Deel",
+   "ats": "ashby",
+   "slug": "deel",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Discord",
+   "ats": "greenhouse",
+   "slug": "discord",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Disney Entertainment",
+   "ats": "greenhouse",
+   "slug": "disney",
+   "industry": "streaming",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "DistroKid",
+   "ats": "greenhouse",
+   "slug": "distrokid",
+   "industry": "music",
+   "area": "remote"
+  },
+  {
+   "name": "Divergent Technologies",
+   "ats": "greenhouse",
+   "slug": "divergent",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "DNG",
+   "ats": "lever",
+   "slug": "dng",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Docusign",
+   "ats": "lever",
+   "slug": "docusign",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Dollar Shave Club",
+   "ats": "greenhouse",
+   "slug": "dollarshaveclub",
+   "industry": "consumer",
+   "area": "LA"
+  },
+  {
+   "name": "DoorDash",
+   "ats": "greenhouse",
+   "slug": "doordashusa",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Doximity",
+   "ats": "greenhouse",
+   "slug": "doximity",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Dropbox",
+   "ats": "greenhouse",
+   "slug": "dropbox",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Duolingo",
+   "ats": "greenhouse",
+   "slug": "duolingo",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Edison International",
+   "ats": "greenhouse",
+   "slug": "edison",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
+   "name": "EDO",
+   "ats": "greenhouse",
+   "slug": "edo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Emergence AI",
+   "ats": "greenhouse",
+   "slug": "emergenceai",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Epic Games",
+   "ats": "greenhouse",
+   "slug": "epicgames",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Epidemic Sound",
+   "ats": "ashby",
+   "slug": "epidemic-sound",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Epirus",
+   "ats": "greenhouse",
+   "slug": "epirus",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "Even",
+   "ats": "ashby",
+   "slug": "even",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Eventbrite",
+   "ats": "greenhouse",
+   "slug": "eventbriteinc",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Faire",
+   "ats": "greenhouse",
+   "slug": "faire",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Fanatics",
+   "ats": "greenhouse",
+   "slug": "fanaticsinc",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Fandom",
+   "ats": "greenhouse",
+   "slug": "fandom",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "FanDuel",
+   "ats": "greenhouse",
+   "slug": "fanduel",
+   "industry": "sports",
+   "area": "remote"
+  },
+  {
+   "name": "Faraday Future",
+   "ats": "greenhouse",
+   "slug": "faradayfuture",
+   "industry": "automotive",
+   "area": "LA"
+  },
+  {
+   "name": "Fashion Nova",
+   "ats": "greenhouse",
+   "slug": "fashionnova",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Fathom Events",
+   "ats": "ashby",
+   "slug": "fathom",
+   "industry": "entertainment",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Fender",
+   "ats": "greenhouse",
+   "slug": "fender",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Fever",
+   "ats": "greenhouse",
+   "slug": "feverup",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Figma",
+   "ats": "greenhouse",
+   "slug": "figma",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Flexport",
+   "ats": "greenhouse",
+   "slug": "flexport",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "FloQast",
+   "ats": "lever",
+   "slug": "floqast",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Fox Corporation",
+   "ats": "greenhouse",
+   "slug": "fox",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Fubo",
+   "ats": "greenhouse",
+   "slug": "fubotv",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Future",
+   "ats": "greenhouse",
+   "slug": "future",
+   "industry": "health",
+   "area": "LA"
+  },
+  {
+   "name": "Gemini",
+   "ats": "greenhouse",
+   "slug": "gemini",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Genius",
+   "ats": "greenhouse",
+   "slug": "genius",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Genius Sports",
+   "ats": "greenhouse",
+   "slug": "geniussports",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Getty Images LA",
+   "ats": "lever",
+   "slug": "gettyimages",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Glossier",
+   "ats": "greenhouse",
+   "slug": "glossier",
+   "industry": "beauty",
+   "area": "LA"
+  },
+  {
+   "name": "GoFundMe",
+   "ats": "greenhouse",
+   "slug": "gofundme",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Good American",
+   "ats": "lever",
+   "slug": "goodamerican",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "GoodRx",
+   "ats": "ashby",
+   "slug": "goodrx",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Goop",
+   "ats": "greenhouse",
+   "slug": "goop",
+   "industry": "beauty",
+   "area": "LA"
+  },
+  {
+   "name": "Gopuff",
+   "ats": "lever",
+   "slug": "gopuff",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Greenlight",
+   "ats": "ashby",
+   "slug": "greenlight",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Guild Education",
+   "ats": "greenhouse",
+   "slug": "guild",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Gusto",
+   "ats": "greenhouse",
+   "slug": "gusto",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Hasbro",
+   "ats": "greenhouse",
+   "slug": "hasbro",
+   "industry": "consumer",
+   "area": "LA"
+  },
+  {
+   "name": "Hawke Media",
+   "ats": "lever",
+   "slug": "hawkemedia",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Hermeus",
+   "ats": "lever",
+   "slug": "hermeus",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "Hims & Hers",
+   "ats": "ashby",
+   "slug": "hims-and-hers",
+   "industry": "health",
+   "area": "LA"
+  },
+  {
+   "name": "Hopper",
+   "ats": "ashby",
+   "slug": "hopper",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Hourglass Cosmetics",
+   "ats": "greenhouse",
+   "slug": "hourglasscosmetics",
+   "industry": "beauty",
+   "area": "LA"
+  },
+  {
+   "name": "Hubspot",
+   "ats": "greenhouse",
+   "slug": "hubspotjobs",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Hudl",
+   "ats": "greenhouse",
+   "slug": "hudl",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Hudson Pacific Properties",
+   "ats": "ashby",
+   "slug": "hudson-pacific-properties",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Huge",
+   "ats": "greenhouse",
+   "slug": "hugeinc",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Illumination",
+   "ats": "lever",
+   "slug": "illumination",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Impossible Foods",
+   "ats": "ashby",
+   "slug": "impossible-foods",
+   "industry": "food",
+   "area": "LA"
+  },
+  {
+   "name": "Imprint",
+   "ats": "ashby",
+   "slug": "imprint",
+   "industry": "fintech",
+   "area": "remote"
+  },
+  {
+   "name": "Impulse Space",
+   "ats": "ashby",
+   "slug": "impulse",
+   "industry": "space",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Included Health",
+   "ats": "lever",
+   "slug": "includedhealth",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Insomniac Games",
+   "ats": "greenhouse",
+   "slug": "insomniac",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Instacart",
+   "ats": "greenhouse",
+   "slug": "instacart",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "InStride",
+   "ats": "greenhouse",
+   "slug": "instride",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "iSpot.tv",
+   "ats": "greenhouse",
+   "slug": "ispottv",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Iterable",
+   "ats": "ashby",
+   "slug": "iterable",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Jam City",
+   "ats": "lever",
+   "slug": "jamcity",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Kabam",
+   "ats": "lever",
+   "slug": "kabam",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Kaizen Gaming",
+   "ats": "greenhouse",
+   "slug": "kaizengaming",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Kargo",
+   "ats": "greenhouse",
+   "slug": "kargo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Kickstarter",
+   "ats": "greenhouse",
+   "slug": "kickstarter",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Kin Insurance",
+   "ats": "ashby",
+   "slug": "kin",
+   "industry": "insurance",
+   "area": "LA"
+  },
+  {
+   "name": "Kingston Technology",
+   "ats": "greenhouse",
+   "slug": "kingston",
+   "industry": "tech",
+   "area": "OC"
+  },
+  {
+   "name": "Kite Pharma",
+   "ats": "ashby",
+   "slug": "kite",
+   "industry": "biotech",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Klaviyo",
+   "ats": "greenhouse",
+   "slug": "klaviyo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Knock",
+   "ats": "greenhouse",
+   "slug": "knock",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Krafton",
+   "ats": "greenhouse",
+   "slug": "krafton",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "LA28",
+   "ats": "greenhouse",
+   "slug": "la28careers",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Ladder",
+   "ats": "ashby",
+   "slug": "ladder",
+   "industry": "insurance",
+   "area": "LA"
+  },
+  {
+   "name": "Latch",
+   "ats": "ashby",
+   "slug": "latch",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Lattice",
+   "ats": "greenhouse",
+   "slug": "lattice",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Lemonade",
+   "ats": "ashby",
+   "slug": "lemonade",
+   "industry": "insurance",
+   "area": "LA"
+  },
+  {
+   "name": "Liftoff",
+   "ats": "greenhouse",
+   "slug": "liftoff",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Liquid Death",
+   "ats": "greenhouse",
+   "slug": "liquiddeath",
+   "industry": "food",
+   "area": "LA"
+  },
+  {
+   "name": "Los Angeles Clippers",
+   "ats": "greenhouse",
+   "slug": "laclippers",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Luminate",
+   "ats": "greenhouse",
+   "slug": "luminate",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Lyft",
+   "ats": "greenhouse",
+   "slug": "lyft",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Lyra Health",
+   "ats": "ashby",
+   "slug": "lyrahealth",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Machina Labs",
+   "ats": "ashby",
+   "slug": "machina-labs",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "Madhive",
+   "ats": "ashby",
+   "slug": "madhive",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "MasterClass",
+   "ats": "greenhouse",
+   "slug": "masterclass",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Medely",
+   "ats": "ashby",
+   "slug": "medely",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "MediaAlpha",
+   "ats": "greenhouse",
+   "slug": "mediaalpha",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Medium",
+   "ats": "greenhouse",
+   "slug": "medium",
+   "industry": "media",
+   "area": "remote"
+  },
+  {
+   "name": "Mercari",
+   "ats": "greenhouse",
+   "slug": "mercari",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Mercury",
+   "ats": "greenhouse",
+   "slug": "mercury",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Mixpanel",
+   "ats": "greenhouse",
+   "slug": "mixpanel",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Moloco",
+   "ats": "greenhouse",
+   "slug": "moloco",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Monster Energy",
+   "ats": "greenhouse",
+   "slug": "monsterenergy",
+   "industry": "food",
+   "area": "LA"
+  },
+  {
+   "name": "Motional",
+   "ats": "greenhouse",
+   "slug": "motional",
+   "industry": "automotive",
+   "area": "remote"
+  },
+  {
+   "name": "Mubi",
+   "ats": "ashby",
+   "slug": "mubi",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Muon Space",
+   "ats": "greenhouse",
+   "slug": "muonspace",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Natera",
+   "ats": "greenhouse",
+   "slug": "natera",
+   "industry": "biotech",
+   "area": "LA"
+  },
+  {
+   "name": "Naughty Dog",
+   "ats": "greenhouse",
+   "slug": "naughtydog",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "NC America",
+   "ats": "greenhouse",
+   "slug": "ncamerica",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "NetEase",
+   "ats": "ashby",
+   "slug": "netease",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Netgear",
+   "ats": "ashby",
+   "slug": "netgear",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Nextdoor",
+   "ats": "greenhouse",
+   "slug": "nextdoor",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Niantic",
+   "ats": "ashby",
+   "slug": "niantic",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Nielsen",
+   "ats": "lever",
+   "slug": "nielsen",
+   "industry": "consulting",
+   "area": "LA"
+  },
+  {
+   "name": "Nomad Health",
+   "ats": "greenhouse",
+   "slug": "nomadhealth",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Notion",
+   "ats": "ashby",
+   "slug": "notion",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Okta",
+   "ats": "greenhouse",
+   "slug": "okta",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Olaplex",
+   "ats": "greenhouse",
+   "slug": "olaplexcareers",
+   "industry": "beauty",
+   "area": "LA"
+  },
+  {
+   "name": "Omada Health",
+   "ats": "greenhouse",
+   "slug": "omadahealth",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "OpenAI",
+   "ats": "ashby",
+   "slug": "openai",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Oportun",
+   "ats": "greenhouse",
+   "slug": "oportun",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Opositiv",
+   "ats": "greenhouse",
+   "slug": "opositiv",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Oscar Health",
+   "ats": "greenhouse",
+   "slug": "oscar",
+   "industry": "insurance",
+   "area": "LA"
+  },
+  {
+   "name": "Oura",
+   "ats": "greenhouse",
+   "slug": "oura",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Outbrain",
+   "ats": "greenhouse",
+   "slug": "outbraininc",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Output",
+   "ats": "ashby",
+   "slug": "output",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Outschool",
+   "ats": "ashby",
+   "slug": "outschool",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Pacaso",
+   "ats": "greenhouse",
+   "slug": "pacaso",
+   "industry": "proptech",
+   "area": "remote"
+  },
+  {
+   "name": "Papa",
+   "ats": "greenhouse",
+   "slug": "papa",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Patreon",
+   "ats": "ashby",
+   "slug": "patreon",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Pattern",
+   "ats": "lever",
+   "slug": "pattern",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Peloton",
+   "ats": "greenhouse",
+   "slug": "peloton",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Penske Media",
+   "ats": "greenhouse",
+   "slug": "pmc",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Philo",
+   "ats": "ashby",
+   "slug": "philo",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Pinterest",
+   "ats": "greenhouse",
+   "slug": "pinterest",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Plaid",
+   "ats": "ashby",
+   "slug": "plaid",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "PlayOn Sports",
+   "ats": "greenhouse",
+   "slug": "playonsports",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Pocket FM",
+   "ats": "ashby",
+   "slug": "pocket",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Pocket Gems",
+   "ats": "greenhouse",
+   "slug": "pocketgems",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Poshmark",
+   "ats": "greenhouse",
+   "slug": "poshmark",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Primary Wave",
+   "ats": "ashby",
+   "slug": "primary",
+   "industry": "music",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "PrizePicks",
+   "ats": "greenhouse",
+   "slug": "prizepicks",
+   "industry": "sports",
+   "area": "remote"
+  },
+  {
+   "name": "PubMatic",
+   "ats": "greenhouse",
+   "slug": "pubmatic",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "QuinStreet",
+   "ats": "greenhouse",
+   "slug": "quinstreet",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Qvest",
+   "ats": "lever",
+   "slug": "qvest.us",
+   "industry": "consulting",
+   "area": "LA"
+  },
+  {
+   "name": "Ramp",
+   "ats": "ashby",
+   "slug": "ramp",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Reddit",
+   "ats": "greenhouse",
+   "slug": "reddit",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Reformation",
+   "ats": "greenhouse",
+   "slug": "reformation",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Relativity Space",
+   "ats": "greenhouse",
+   "slug": "relativity",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Remote",
+   "ats": "greenhouse",
+   "slug": "remote",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Reservoir Media",
+   "ats": "ashby",
+   "slug": "reservoir",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Rexford Industrial",
+   "ats": "greenhouse",
+   "slug": "rexfordindustrial",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Riot Games",
+   "ats": "greenhouse",
+   "slug": "riotgames",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Ritual",
+   "ats": "greenhouse",
+   "slug": "ritual",
+   "industry": "health",
+   "area": "LA"
+  },
+  {
+   "name": "Ro",
+   "ats": "lever",
+   "slug": "ro",
+   "industry": "health",
+   "area": "LA"
+  },
+  {
+   "name": "Robinhood",
+   "ats": "greenhouse",
+   "slug": "robinhood",
+   "industry": "fintech",
+   "area": "remote"
+  },
+  {
+   "name": "Roblox",
+   "ats": "greenhouse",
+   "slug": "roblox",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Rocket Lab",
+   "ats": "greenhouse",
+   "slug": "rocketlab",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Roku",
+   "ats": "greenhouse",
+   "slug": "roku",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "RPA",
+   "ats": "greenhouse",
+   "slug": "rpa",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Samba TV",
+   "ats": "lever",
+   "slug": "sambatv",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Saronic",
+   "ats": "ashby",
+   "slug": "saronic",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "Scale AI",
+   "ats": "greenhouse",
+   "slug": "scaleai",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Science 37",
+   "ats": "greenhouse",
+   "slug": "science37",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Scopely",
+   "ats": "greenhouse",
+   "slug": "scopely",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "SeatGeek",
+   "ats": "greenhouse",
+   "slug": "seatgeek",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Self Financial",
+   "ats": "greenhouse",
+   "slug": "selffinancial",
+   "industry": "fintech",
+   "area": "remote"
+  },
+  {
+   "name": "Shein US",
+   "ats": "greenhouse",
+   "slug": "shein",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Shipbob",
+   "ats": "greenhouse",
+   "slug": "shipbobinc",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Sierra Space",
+   "ats": "ashby",
+   "slug": "sierra",
+   "industry": "space",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Skydance",
+   "ats": "lever",
+   "slug": "skydance",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
+   "name": "Sleeper",
+   "ats": "ashby",
+   "slug": "sleeper",
+   "industry": "sports",
+   "area": "remote"
+  },
+  {
+   "name": "SmartRent",
+   "ats": "greenhouse",
+   "slug": "smartrent",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Smartsheet",
+   "ats": "greenhouse",
+   "slug": "smartsheet",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Snapdocs",
+   "ats": "ashby",
+   "slug": "snapdocs",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Snowflake",
+   "ats": "ashby",
+   "slug": "snowflake",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "SoFi",
+   "ats": "greenhouse",
+   "slug": "sofi",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Sonder",
+   "ats": "ashby",
+   "slug": "sonder",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Sorare",
+   "ats": "ashby",
+   "slug": "sorare",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "SpaceX",
+   "ats": "greenhouse",
+   "slug": "spacex",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Special Olympics Southern California",
+   "ats": "ashby",
+   "slug": "special",
+   "industry": "nonprofit",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Splice",
+   "ats": "greenhouse",
+   "slug": "splice",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Sports Illustrated",
+   "ats": "greenhouse",
+   "slug": "si",
+   "industry": "media",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Spotify",
+   "ats": "lever",
+   "slug": "spotify",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Springboard",
+   "ats": "greenhouse",
+   "slug": "springboard",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Square Enix",
+   "ats": "ashby",
+   "slug": "square-enix",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Squarespace",
+   "ats": "greenhouse",
+   "slug": "squarespace",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "StackAdapt",
+   "ats": "greenhouse",
+   "slug": "stackadapt",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Stitch Fix",
+   "ats": "greenhouse",
+   "slug": "stitchfix",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Strava",
+   "ats": "ashby",
+   "slug": "strava",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Stripe",
+   "ats": "greenhouse",
+   "slug": "stripe",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Substack",
+   "ats": "ashby",
+   "slug": "substack",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Super League Enterprise",
+   "ats": "greenhouse",
+   "slug": "super",
+   "industry": "gaming",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Sweetgreen",
+   "ats": "greenhouse",
+   "slug": "sweetgreen",
+   "industry": "food",
+   "area": "LA"
+  },
+  {
+   "name": "System1",
+   "ats": "lever",
+   "slug": "system1",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Taboola",
+   "ats": "greenhouse",
+   "slug": "taboola",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Tala",
+   "ats": "lever",
+   "slug": "tala",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Tatari",
+   "ats": "greenhouse",
+   "slug": "tatari",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Tatcha",
+   "ats": "greenhouse",
+   "slug": "tatcha",
+   "industry": "beauty",
+   "area": "LA"
+  },
+  {
+   "name": "Tebra",
+   "ats": "greenhouse",
+   "slug": "tebra",
+   "industry": "healthtech",
+   "area": "OC"
+  },
+  {
+   "name": "Tetra Tech",
+   "ats": "greenhouse",
+   "slug": "tetra",
+   "industry": "consulting",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "The Honest Company",
+   "ats": "greenhouse",
+   "slug": "thehonestcompany",
+   "industry": "consumer",
+   "area": "LA"
+  },
+  {
+   "name": "The Trade Desk",
+   "ats": "greenhouse",
+   "slug": "thetradedesk",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Thrive Market",
+   "ats": "greenhouse",
+   "slug": "thrivemarket",
+   "industry": "ecommerce",
+   "area": "LA"
+  },
+  {
+   "name": "Thumbtack",
+   "ats": "ashby",
+   "slug": "thumbtack",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Tilt",
+   "ats": "ashby",
+   "slug": "tilthq",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Tonal",
+   "ats": "ashby",
+   "slug": "tonal",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Toole",
+   "ats": "lever",
+   "slug": "toole",
+   "industry": "consulting",
+   "area": "LA"
+  },
+  {
+   "name": "TripleLift",
+   "ats": "greenhouse",
+   "slug": "triplelift",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "True Anomaly",
+   "ats": "greenhouse",
+   "slug": "trueanomalyinc",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Tubi",
+   "ats": "greenhouse",
+   "slug": "tubi",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Turquoise Health",
+   "ats": "ashby",
+   "slug": "turquoise-health",
+   "industry": "healthtech",
+   "area": "remote"
+  },
+  {
+   "name": "Twilio",
+   "ats": "greenhouse",
+   "slug": "twilio",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Twitch",
+   "ats": "greenhouse",
+   "slug": "twitch",
+   "industry": "streaming",
+   "area": "LA"
+  },
+  {
+   "name": "Udemy",
+   "ats": "greenhouse",
+   "slug": "udemy",
+   "industry": "education",
+   "area": "LA"
+  },
+  {
+   "name": "Underdog Fantasy",
+   "ats": "greenhouse",
+   "slug": "underdog",
+   "industry": "sports",
+   "area": "remote"
+  },
+  {
+   "name": "Union Station Homeless Services",
+   "ats": "ashby",
+   "slug": "union",
+   "industry": "nonprofit",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "United Way of Greater Los Angeles",
+   "ats": "lever",
+   "slug": "unitedwayla",
+   "industry": "nonprofit",
+   "area": "LA"
+  },
+  {
+   "name": "Universal Studios",
+   "ats": "greenhouse",
+   "slug": "universal",
+   "industry": "entertainment",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Upgrade",
+   "ats": "greenhouse",
+   "slug": "upgrade",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Ursa Major",
+   "ats": "greenhouse",
+   "slug": "ursamajor",
+   "industry": "aerospace",
+   "area": "LA"
+  },
+  {
+   "name": "USC",
+   "ats": "greenhouse",
+   "slug": "usc",
+   "industry": "education",
+   "area": "LA",
+   "disabled": "slug belongs to another organization or is unconfirmed (generic first-word slug)"
+  },
+  {
+   "name": "Vacasa",
+   "ats": "greenhouse",
+   "slug": "vacasa",
+   "industry": "proptech",
+   "area": "LA"
+  },
+  {
+   "name": "Varda Space",
+   "ats": "greenhouse",
+   "slug": "vardaspace",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Vast",
+   "ats": "greenhouse",
+   "slug": "vast",
+   "industry": "space",
+   "area": "LA"
+  },
+  {
+   "name": "Vevo",
+   "ats": "lever",
+   "slug": "vevo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "VideoAmp",
+   "ats": "greenhouse",
+   "slug": "videoamp",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Vuori",
+   "ats": "greenhouse",
+   "slug": "vuori",
+   "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "Warner Music Group",
+   "ats": "lever",
+   "slug": "wmg",
+   "industry": "music",
+   "area": "LA"
+  },
+  {
+   "name": "Waymo",
+   "ats": "greenhouse",
+   "slug": "waymo",
+   "industry": "automotive",
+   "area": "remote"
+  },
+  {
+   "name": "Wealthfront",
+   "ats": "lever",
+   "slug": "wealthfront",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "Webflow",
+   "ats": "greenhouse",
+   "slug": "webflow",
+   "industry": "tech",
+   "area": "remote"
+  },
+  {
+   "name": "Whalar",
+   "ats": "greenhouse",
+   "slug": "whalar",
+   "industry": "media",
+   "area": "LA"
+  },
+  {
+   "name": "Whoop",
+   "ats": "ashby",
+   "slug": "whoop",
+   "industry": "sports",
+   "area": "LA"
+  },
+  {
+   "name": "Wildlife Studios",
+   "ats": "greenhouse",
+   "slug": "wildlifestudios",
+   "industry": "gaming",
+   "area": "LA"
+  },
+  {
+   "name": "Wpromote",
+   "ats": "lever",
+   "slug": "wpromote",
+   "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Yieldmo",
+   "ats": "greenhouse",
+   "slug": "yieldmo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Yotpo",
+   "ats": "greenhouse",
+   "slug": "yotpo",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Zapier",
+   "ats": "ashby",
+   "slug": "zapier",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Zeta Global",
+   "ats": "greenhouse",
+   "slug": "zetaglobal",
+   "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Zip Co",
+   "ats": "ashby",
+   "slug": "zip",
+   "industry": "fintech",
+   "area": "LA"
+  },
+  {
+   "name": "ZipRecruiter",
+   "ats": "greenhouse",
+   "slug": "ziprecruiter",
+   "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Zocdoc",
+   "ats": "greenhouse",
+   "slug": "zocdoc",
+   "industry": "healthtech",
+   "area": "LA"
+  },
+  {
+   "name": "Zoox",
+   "ats": "lever",
+   "slug": "zoox",
+   "industry": "automotive",
+   "area": "remote"
+  }
+ ]
+}

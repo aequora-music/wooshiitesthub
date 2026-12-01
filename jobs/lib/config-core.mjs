@@ -1,0 +1,140 @@
+// Pure parts of the settings code (no node: imports), shared by Node and the browser build:
+// validation of search settings and the resume flags a save keeps.
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+export const ATS_NAMES = ['greenhouse', 'lever', 'ashby', 'smartrecruiters'];
+
+// Returns { ok, errors: [{ path, message }], warnings: [{ path, message }] }. Errors block a save.
+export function validateSearch(c) {
+  const errors = [], warnings = [];
+  const err = (path, message) => errors.push({ path, message });
+  if (!isObj(c)) return { ok: false, errors: [{ path: '', message: 'settings must be an object' }], warnings };
+  const num = (path, v, min, max) => {
+    if (!isNum(v)) err(path, 'must be a number');
+    else if (v < min || v > max) err(path, `must be between ${min} and ${max}`);
+  };
+  const rx = (path, p, flags = 'i') => {
+    if (typeof p !== 'string' || !p.trim()) return err(path, 'must be a pattern (it is empty)');
+    try { new RegExp(p, flags); } catch (e) { return err(path, `is not a valid pattern: ${e.message.replace(/^Invalid regular expression: /, '')}`); }
+    // JSON "\b" is a backspace character, not a word boundary; a few shipped patterns have it.
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(p)) warnings.push({ path, message: 'contains a hidden control character (a "\\b" probably lost its backslash), so that part never matches' });
+  };
+  const strList = (path, v, { min = 0, max = 500, re, label = 'entry' } = {}) => {
+    if (!Array.isArray(v)) return err(path, 'must be a list');
+    if (v.length < min) err(path, `needs at least ${min} ${label}${min > 1 ? 's' : ''}`);
+    v.forEach((s, i) => {
+      if (typeof s !== 'string' || !s.trim() || s.length > 120) err(`${path}[${i}]`, 'must be short, non-empty text');
+      else if (re && !re.test(s)) err(`${path}[${i}]`, `"${s}" is not in the right form`);
+    });
+    if (v.length > max) err(path, `has more than ${max} entries`);
+  };
+  const numMap = (path, o, keys, min, max) => {
+    if (!isObj(o)) return err(path, 'is missing');
+    for (const k of keys) num(`${path}.${k}`, o[k], min, max);
+  };
+
+  num('payFloorAnnual', c.payFloorAnnual, 0, 1000000);
+  num('payFullScoreAnnual', c.payFullScoreAnnual, 1, 1000000);
+  num('payZeroScoreAnnual', c.payZeroScoreAnnual, 0, 1000000);
+  if (isNum(c.payFullScoreAnnual) && isNum(c.payZeroScoreAnnual) && c.payFullScoreAnnual <= c.payZeroScoreAnnual) err('payFullScoreAnnual', 'must be above the zero-points pay');
+  num('contractMinHourly', c.contractMinHourly, 0, 1000);
+  if (c.contractRoles != null && !['keep', 'drop'].includes(c.contractRoles)) err('contractRoles', 'must be "keep" or "drop"');
+  num('maxAgeDays', c.maxAgeDays, 1, 365);
+  num('topN', c.topN, 0, 100);
+  num('concurrency', c.concurrency, 1, 16);
+  if (!['drop', 'keep'].includes(c.seniorUnknownYears)) err('seniorUnknownYears', 'must be "drop" or "keep"');
+  if (c.yearsLimits != null) {
+    numMap('yearsLimits', c.yearsLimits, ['dropFrom', 'stretchFrom', 'seniorMax'], 1, 20);
+    if (isObj(c.yearsLimits) && c.yearsLimits.stretchFrom > c.yearsLimits.dropFrom) err('yearsLimits.stretchFrom', 'must not be above the drop limit');
+  }
+  if (c.areas != null) {
+    if (!isObj(c.areas)) err('areas', 'is missing');
+    else {
+      for (const k of ['la', 'oc', 'remote']) if (typeof c.areas[k] !== 'boolean') err(`areas.${k}`, 'must be on or off');
+      if (!c.areas.la && !c.areas.oc && !c.areas.remote) err('areas', 'switch on at least one place');
+    }
+  }
+
+  if (!Array.isArray(c.titleGroups) || !c.titleGroups.length) err('titleGroups', 'needs at least one title group');
+  else {
+    c.titleGroups.forEach((g, i) => {
+      if (typeof g?.name !== 'string' || !g.name.trim()) err(`titleGroups[${i}].name`, 'needs a name');
+      num(`titleGroups[${i}].points`, g?.points, -50, 100);
+      rx(`titleGroups[${i}].pattern`, g?.pattern);
+    });
+    if (c.titleGroups.every((g) => g?.disabled)) err('titleGroups', 'switch on at least one title group');
+  }
+  for (const key of ['titleOut', 'descriptionOut']) {
+    if (c[key] == null && key === 'descriptionOut') continue;
+    if (!Array.isArray(c[key])) { err(key, 'must be a list'); continue; }
+    c[key].forEach((o, i) => {
+      if (typeof o?.reason !== 'string' || !o.reason.trim()) err(`${key}[${i}].reason`, 'needs a reason');
+      rx(`${key}[${i}].pattern`, o?.pattern);
+    });
+  }
+  for (const key of ['seniorPattern', 'juniorPattern', 'ghostPatterns', 'staffingAgencies', 'gigPlatforms', 'phdRolePattern']) rx(key, c[key]);
+  if (c.clearancePattern != null) rx('clearancePattern', c.clearancePattern);
+  num('juniorBonus', c.juniorBonus, -50, 50);
+
+  if (!isObj(c.places)) err('places', 'is missing');
+  else for (const k of ['la', 'oc', 'ambiguous']) strList(`places.${k}`, c.places[k], { min: k === 'ambiguous' ? 0 : 1, label: 'place' });
+  numMap('locationPoints', c.locationPoints, ['la', 'la-remote', 'oc', 'remote-us', 'remote-unclear'], -50, 100);
+  if (!Array.isArray(c.freshness) || !c.freshness.length) err('freshness', 'needs at least one step');
+  else c.freshness.forEach((f, i) => {
+    num(`freshness[${i}].maxHours`, f?.maxHours, 1, 10000);
+    num(`freshness[${i}].points`, f?.points, -50, 100);
+    if (i && isNum(f?.maxHours) && f.maxHours <= c.freshness[i - 1]?.maxHours) err(`freshness[${i}].maxHours`, 'must be longer than the step before');
+  });
+  numMap('yearsPoints', c.yearsPoints, ['le3', 'unknown', 'stretch'], -50, 100);
+  for (const k of ['payPointsMax', 'skillsPointsMax', 'gapPenaltyEach', 'gapPenaltyMax']) num(k, c[k], 0, 100);
+  num('modelingHeavyMin', c.modelingHeavyMin, 1, 20);
+  if (!Array.isArray(c.modelingTerms)) err('modelingTerms', 'must be a list');
+  else c.modelingTerms.forEach((p, i) => rx(`modelingTerms[${i}]`, p));
+  if (!isObj(c.penalties)) err('penalties', 'is missing');
+  else for (const [k, v] of Object.entries(c.penalties)) num(`penalties.${k}`, v, 0, 100);
+  if (!isObj(c.bonuses)) err('bonuses', 'is missing');
+  else for (const [k, v] of Object.entries(c.bonuses)) num(`bonuses.${k}`, v, 0, 100);
+  strList('industries', c.industries, { min: 1, label: 'industry' });
+  strList('preferredIndustries', c.preferredIndustries || []);
+  if (!Array.isArray(c.pastTies)) err('pastTies', 'must be a list');
+  else c.pastTies.forEach((t, i) => rx(`pastTies[${i}].pattern`, t?.pattern));
+
+  if (!Array.isArray(c.skills) || !c.skills.length) err('skills', 'needs at least one skill');
+  else c.skills.forEach((s, i) => {
+    if (typeof s?.key !== 'string' || !s.key.trim()) err(`skills[${i}].key`, 'needs a name');
+    rx(`skills[${i}].pattern`, s?.pattern, s?.caseSensitive ? '' : 'i');
+    num(`skills[${i}].weight`, s?.weight, 0, 20);
+    if (![true, false, 'adjacent'].includes(s?.has)) err(`skills[${i}].has`, 'must be true, false or "adjacent"');
+  });
+
+  numMap('tiers', c.tiers, ['applyTodayMinScore', 'applyTodayMaxAgeHours', 'strongMinScore', 'stretchMinScore'], 0, 10000);
+  if (isObj(c.tiers) && c.tiers.strongMinScore > c.tiers.applyTodayMinScore) err('tiers.strongMinScore', 'must not be above the "apply today" score');
+
+  if (!isObj(c.adzuna)) err('adzuna', 'is missing');
+  else {
+    strList('adzuna.what', c.adzuna.what, { min: 1, max: 40, label: 'search term' });
+    if (Array.isArray(c.adzuna.what) && c.adzuna.what.length > 25) warnings.push({ path: 'adzuna.what', message: `${c.adzuna.what.length} terms use ${c.adzuna.what.length}+ Adzuna calls a run (the plan allows 500 a day)` });
+    if (typeof c.adzuna.where !== 'string' || !c.adzuna.where.trim()) err('adzuna.where', 'needs a place');
+    num('adzuna.distanceKm', c.adzuna.distanceKm, 1, 200);
+    num('adzuna.pages', c.adzuna.pages, 1, 5);
+    num('adzuna.resultsPerPage', c.adzuna.resultsPerPage, 1, 50);
+    if (!['title_only', 'what', 'what_phrase', 'what_and', 'what_or'].includes(c.adzuna.param)) err('adzuna.param', 'must be title_only, what, what_phrase, what_and or what_or');
+  }
+  if (!isObj(c.usajobs)) err('usajobs', 'is missing');
+  else {
+    strList('usajobs.jobCategoryCodes', c.usajobs.jobCategoryCodes, { re: /^\d{4}$/, label: 'series' });
+    num('usajobs.radiusMiles', c.usajobs.radiusMiles, 1, 200);
+    if (typeof c.usajobs.location !== 'string' || !c.usajobs.location.trim()) err('usajobs.location', 'needs a place');
+  }
+  if (!Array.isArray(c.manualSearches)) err('manualSearches', 'must be a list');
+  else c.manualSearches.forEach((m, i) => { if (!/^https:\/\//.test(m?.url || '')) err(`manualSearches[${i}].url`, 'must start with https://'); });
+  return { ok: !errors.length, errors, warnings };
+}
+
+// The "she has it" flags follow her resume, so a save keeps the flags already on file for known skills.
+export function keepResumeFlags(next, current) {
+  const has = new Map((current?.skills || []).map((s) => [s.key, s.has]));
+  for (const s of next.skills || []) if (has.has(s.key)) s.has = has.get(s.key);
+  return next;
+}
+

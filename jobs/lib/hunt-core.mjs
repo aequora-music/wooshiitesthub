@@ -1,0 +1,138 @@
+// The hunt without files (no node: imports), shared by Node (lib/pipeline.mjs) and the browser build:
+// fetch boards -> fold duplicates -> seen-before bookkeeping -> filter -> score -> tier -> rank, then the
+// run's arithmetic. Everything outside (stores, tracker, .env keys, reports) comes in and goes out as data.
+import { ATS } from './sources/ats.mjs';
+import { makeAnalyzer } from './analyze.mjs';
+import { observe, trackerIndex } from './store-core.mjs';
+import { foldDuplicates } from './dedupe.mjs';
+import { payText } from './report-core.mjs';
+
+export const DATAISH = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
+export const DONE_STATUSES = ['applied', 'interview', 'offer'];
+export const TIERS = ['apply', 'strong', 'stretch', 'more'];
+
+// options:
+//   cfg, companies (enabled boards), sources (Set of names), limit, now (Date), getJSON(url, opts)
+//   ats: adapters by name (default lib/sources/ats.mjs; the browser passes lighter Greenhouse ones)
+//   fixtures: [{ ats, co, data }] instead of fetching (dry runs)
+//   extraSources: [{ name, label, run: async () => ({ jobs, calls, failures, skipped }) }] (Adzuna, USAJobs)
+//   store: { version, jobs, runs } seen-before memory (mutated); trackerRows: tracker rows (for statuses)
+//   onProgress(event), say(line), log(line)
+export async function huntCore(options) {
+  const { cfg, companies, sources, now, getJSON, store, trackerRows = [] } = options;
+  const ats = options.ats || ATS;
+  const onProgress = options.onProgress || (() => {});
+  const log = options.log || (() => {});
+  const say = options.say || log;
+  const step = (stage, message, extra = {}) => onProgress({ type: 'progress', stage, message, ...extra });
+  const an = makeAnalyzer(cfg);
+  const runAt = now.toISOString();
+
+  // ---------- 1. fetch ----------
+  const started = Date.now();
+  const all = [];
+  const sourceStats = [];
+  const okBoards = new Set();
+
+  async function fetchBoards() {
+    const byAts = {};
+    let boards = companies.filter((c) => sources.has(c.ats) && ats[c.ats]);
+    if (options.limit) boards = boards.slice(0, Number(options.limit));
+    for (const c of boards) (byAts[c.ats] ||= []).push(c);
+    let done = 0;
+    const total = boards.length;
+    step('boards', `Reading ${total} job boards…`, { done, total });
+    await Promise.all(Object.entries(byAts).map(async ([name, list]) => {
+      const st = { name, boards: list.length, jobs: 0, failures: 0, failed: [] };
+      sourceStats.push(st);
+      let i = 0;
+      await Promise.all(Array.from({ length: cfg.concurrency }, async () => {
+        while (i < list.length) {
+          const co = list[i++];
+          const r = await getJSON(ats[name].url(co.slug), { timeoutMs: 60000, retries: 2 });
+          done++;
+          step('boards', `Reading ${total} job boards…`, { done, total, board: co.name });
+          if (!r.data) { st.failures++; st.failed.push(`${co.slug}:${r.status}`); log(`${name}:${co.slug} failed status=${r.status} ${r.error || ''}`); continue; }
+          let data = r.data;
+          if (ats[name].enrich) data = await ats[name].enrich(data, co, (t) => DATAISH.test(t) && !!an.titleGroup(t));
+          const jobs = ats[name].normalize(data, co);
+          okBoards.add(`${name}:${co.slug}`);
+          st.jobs += jobs.length;
+          all.push(...jobs);
+        }
+      }));
+      st.note = st.failed.length ? `failed: ${st.failed.slice(0, 6).join(', ')}${st.failed.length > 6 ? '…' : ''}` : '';
+    }));
+  }
+
+  if (options.fixtures) {
+    const st = { name: 'fixtures', boards: 0, jobs: 0, failures: 0 };
+    sourceStats.push(st);
+    step('boards', 'Reading the saved test boards…');
+    for (const f of options.fixtures) {
+      const jobs = ats[f.ats].normalize(f.data, f.co);
+      st.boards++; st.jobs += jobs.length; all.push(...jobs);
+    }
+  } else {
+    await fetchBoards();
+    for (const x of options.extraSources || []) {
+      step(x.name, x.label);
+      const r = await x.run();
+      sourceStats.push({ name: x.name, boards: r.calls ?? 0, jobs: r.jobs.length, failures: r.failures ?? 0, note: r.skipped ? `skipped: ${r.skipped}` : '' });
+      if (!r.skipped && !r.failures) okBoards.add(`${x.name}:${x.name}`); // lets vanished Adzuna/USAJobs roles close
+      all.push(...r.jobs);
+    }
+  }
+  const fetchSecs = Math.round((Date.now() - started) / 1000);
+  say(`fetched ${all.length} postings in ${fetchSecs} s`);
+
+  // ---------- 2. fold duplicates (same company + title) ----------
+  step('fold', 'Folding duplicates…');
+  const dataish = all.filter((j) => DATAISH.test(j.title));
+  const reps = foldDuplicates(dataish, an.loc.classify);
+
+  // ---------- 3. seen-before, filter, score ----------
+  step('filter', 'Filtering…');
+  const firstRun = !store.runs.length;
+  const newIds = observe(store, reps, runAt, okBoards);
+  const statusOf = trackerIndex(trackerRows);
+
+  const kept = [], dropped = [];
+  let hiddenSkip = 0;
+  for (const j of reps) {
+    j.a = an.analyze(j, now.getTime());
+    j.status = statusOf(j);
+    j.payText = payText(j.pay);
+    j.locText = j.locations.slice(0, 3).join(' · ') + (j.locations.length > 3 ? ` +${j.locations.length - 3}` : '');
+    if (j.a.drop.length) { dropped.push(j); continue; }
+    if (j.status === 'skip') { hiddenSkip++; continue; }
+    j.score = j.a.score;
+    j.tier = an.tier(j.a);
+    j.firstThisRun = newIds.has(j.id);
+    j.isNew = j.firstThisRun && !DONE_STATUSES.includes(j.status);
+    kept.push(j);
+  }
+  step('rank', 'Ranking…');
+  kept.sort((a, b) => b.score.total - a.score.total);
+  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats };
+}
+
+// The run's arithmetic, in the words the report and the app show.
+// queue: prep entries queued for Claude this run; stamp: the run's name.
+export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS }, { queue = [], stamp = '' } = {}) {
+  const count = (arr, f) => arr.filter(f).length;
+  const tiers = Object.fromEntries(TIERS.map((t) => [t, count(kept, (j) => j.tier === t)]));
+  const dropCounts = Object.entries(dropped.reduce((m, j) => ((m[j.a.drop[0]] = (m[j.a.drop[0]] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
+  const atsBoards = sourceStats.filter((s) => ats[s.name]).reduce((t, s) => t + s.boards - s.failures, 0);
+  const summary = [
+    `Fetched ${all.length} postings: ${sourceStats.map((s) => `${s.name} ${s.jobs}`).join(' + ')}; ${atsBoards} employer boards answered.`,
+    `${dataish.length} have data words in the title; the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`,
+    `Same company and title folded: ${dataish.length} − ${reps.length} = ${dataish.length - reps.length} duplicates, leaving ${reps.length} distinct roles.`,
+    `Filters dropped ${dropped.length}${hiddenSkip ? ` and ${hiddenSkip} are marked skip` : ''}; kept ${reps.length} − ${dropped.length}${hiddenSkip ? ` − ${hiddenSkip}` : ''} = ${kept.length}.`,
+    `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
+    `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,
+    firstRun ? 'First run, so every role counts as new.' : `New since the last run: ${count(kept, (j) => j.isNew)} kept roles.`,
+    queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json); snippet-only roles get short packets written by code.` : 'No prep queued.',
+  ];
+  return { tiers, dropCounts, summary, adzunaUsed: kept.some((j) => j.source === 'adzuna') };
+}

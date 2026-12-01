@@ -1,0 +1,71 @@
+// Polite HTTP: timeouts, retries with backoff, a small concurrency pool. No node: imports (the browser build uses it too).
+// Generic User-Agent on purpose (no personal data). USAJobs passes its own headers.
+// Browsers may not set User-Agent (and a custom header would trigger a CORS preflight), so the browser
+// build makes its own getJSON with makeGetJSON({ headers: { Accept }, perHost: 4 }).
+
+export const UA = 'Mozilla/5.0 (compatible; job-search-script/1.0)';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A per-host gate: at most `limit` requests in flight to one host at a time.
+function hostGate(limit) {
+  const hosts = new Map();
+  return async (url, fn) => {
+    if (!limit) return fn();
+    let host;
+    try { host = new URL(url).host; } catch { return fn(); }
+    const h = hosts.get(host) || hosts.set(host, { busy: 0, wait: [] }).get(host);
+    if (h.busy >= limit) await new Promise((r) => h.wait.push(r));
+    h.busy++;
+    try { return await fn(); } finally { h.busy--; h.wait.shift()?.(); }
+  };
+}
+
+export function makeGetJSON({ headers: base = {}, perHost = 0, fetchImpl } = {}) {
+  const gate = hostGate(perHost);
+  return async function getJSON(url, { headers = {}, timeoutMs = 20000, retries = 2 } = {}) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const out = await gate(url, async () => {
+          const res = await (fetchImpl || fetch)(url, { headers: { ...base, ...headers }, signal: ctrl.signal });
+          if (res.status === 404) return { status: 404, data: null };
+          if (res.status === 429 || res.status >= 500) return { retry: true, status: res.status };
+          if (!res.ok) return { status: res.status, data: null };
+          const text = await res.text();
+          try { return { status: res.status, data: JSON.parse(text) }; } catch { return { status: res.status, data: null, error: 'not JSON' }; }
+        });
+        clearTimeout(t);
+        if (out.retry) {
+          lastErr = new Error(`HTTP ${out.status}`);
+          await sleep(1000 * 2 ** attempt + Math.random() * 500);
+          continue;
+        }
+        return out;
+      } catch (e) {
+        clearTimeout(t);
+        lastErr = e;
+        await sleep(800 * 2 ** attempt);
+      }
+    }
+    return { status: 0, data: null, error: String(lastErr?.message || lastErr) };
+  };
+}
+
+export const getJSON = makeGetJSON({ headers: { 'User-Agent': UA, Accept: 'application/json' } });
+
+// Run fn over items with at most `limit` in flight.
+export async function pool(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const idx = i++;
+      out[idx] = await fn(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}

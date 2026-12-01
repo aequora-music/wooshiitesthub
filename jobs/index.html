@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="door" content="web">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f472b6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Job finder">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job finder</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>if (localStorage.getItem('night') === '1') document.documentElement.classList.add('night');</script>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#/home"><span class="blob">🌸</span><span class="name">Job finder</span></a>
+    <nav class="tabs" id="nav">
+      <a href="#/home" data-r="home">Home</a>
+      <a href="#/jobs" data-r="jobs">My jobs</a>
+      <a href="#/resumes" data-r="resumes">My resumes</a>
+      <a href="#/prefs" data-r="prefs">Preferences</a>
+      <a href="#/companies" data-r="companies">Companies</a>
+      <a href="#/runs" data-r="runs">Past runs</a>
+      <a href="#/manual" data-r="manual">Search by hand</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn get-app" id="install" hidden title="Install the job finder as an app">⬇️ Get the app</button>
+      <button class="icon-btn" id="night" title="Night theme">🌙</button>
+      <div id="acct"></div>
+    </div>
+  </div>
+</header>
+<main id="view"><p class="muted">Loading…</p></main>
+<div id="savebar"></div>
+<script src="tailor.js"></script>
+<script src="app.js"></script>
+<script type="module" src="data.js"></script>
+</body>
+</html>

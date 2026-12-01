@@ -1,0 +1,744 @@
+// The job finder's screens. Vanilla JS, hash routes. Every read and write goes through DATA.api (data.js):
+// the local server on Alex's PC (desktop door) or Firestore plus the in-browser engine (web door).
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const enc = encodeURIComponent;
+const view = $('#view');
+const S = { saved: null, draft: null, errors: [], filters: { q: '', loc: '', pay: '0', sort: 'score', done: false, skip: false }, jobData: null };
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((x, k) => x[k], o); if (v === undefined) delete t[last]; else t[last] = v; };
+const F = {
+  k: (v) => (Number.isFinite(+v) ? `$${Math.round(v / 1000)}k` : v), days: (v) => `${v} days`, h: (v) => `${v} h`, km: (v) => `${v} km`, mi: (v) => `${v} miles`,
+  n: (v) => String(v), hr: (v) => `$${v}/h`,
+};
+const STATUSES = ['new', 'interested', 'applied', 'interview', 'offer', 'skip'];
+const STATUS_ICON = { new: '🆕', interested: '💗', applied: '📨', interview: '🗣️', offer: '🎉', skip: '🙈' };
+const DONE = ['applied', 'interview', 'offer'];
+const TIER_NAME = { apply: 'Apply today', strong: 'Strong', stretch: 'Stretch', more: 'More' };
+
+const api = (path, body) => window.DATA.api(path, body);
+const WEB = () => window.DATA?.door === 'web';
+function toast(msg, bad) {
+  const t = document.createElement('div');
+  t.className = `toast${bad ? ' bad' : ''}`;
+  t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.remove(), bad ? 6000 : 2600);
+}
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const dirty = () => S.draft && JSON.stringify(S.draft) !== JSON.stringify(S.saved);
+
+// ---------- settings draft + save bar ----------
+async function loadSettings(force) {
+  if (S.saved && !force) return;
+  const r = await api('/api/settings');
+  S.saved = r.search; S.draft = clone(r.search); S.check = r.check; S.defaults = r.defaults;
+}
+async function saveSettings() {
+  try {
+    const r = await api('/api/settings', { search: S.draft });
+    S.saved = r.search; S.draft = clone(r.search); S.check = r.check; S.errors = [];
+    renderSavebar();
+    $$('.bad-field').forEach((x) => x.classList.remove('bad-field'));
+    toast('Saved your preferences 🌸');
+    return true;
+  } catch (e) {
+    S.errors = e.data?.errors || [{ path: '', message: e.message }];
+    renderSavebar();
+    for (const er of S.errors) $$(`[data-path="${er.path.replace(/\[(\d+)\]/g, '.$1')}"]`).forEach((x) => x.classList.add('bad-field'));
+    toast('Some preferences need fixing before they can be saved.', true);
+    return false;
+  }
+}
+function renderSavebar() {
+  const bar = $('#savebar');
+  if (!dirty()) { bar.innerHTML = ''; return; }
+  const errs = S.errors.slice(0, 3).map((e) => `<div class="small">⚠️ ${esc(e.path)} ${esc(e.message)}</div>`).join('');
+  bar.innerHTML = `<div class="savebar"><div><b>You changed some preferences.</b>${errs}</div>
+    <button class="btn ghost small" id="undo">Undo</button><button class="btn small" id="save">Save</button></div>`;
+  $('#undo').onclick = () => { S.draft = clone(S.saved); S.errors = []; route(); };
+  $('#save').onclick = async () => { if (await saveSettings() && location.hash.startsWith('#/prefs')) prefs(); };
+}
+
+// ---------- router ----------
+const routes = { home, jobs, job, prefs, companies, keys, runs, manual, tailor, resumes };
+async function route() {
+  const [r, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  const name = routes[r] ? r : 'home';
+  flushTailor();
+  window.onresize = null;
+  view.classList.toggle('wide', name === 'tailor');
+  $$('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.r === name || ((name === 'job' || name === 'tailor') && a.dataset.r === 'jobs')));
+  try { await routes[name](...rest.map(decodeURIComponent)); }
+  catch (e) { view.innerHTML = `<div class="card"><h3>😿 Something went wrong</h3><p>${esc(e.message)}</p><a class="btn soft" href="#/home">Back home</a></div>`; }
+  renderSavebar();
+}
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
+// Redraw after changes from another device (data.js calls this when she isn't typing).
+window.APP = { refresh() { S.jobData = null; S.saved = dirty() ? S.saved : null; return route(); } };
+
+// ---------- home ----------
+function areaToggle(key, label) {
+  const on = S.draft.areas?.[key] !== false;
+  return `<label class="toggle ${on ? 'on' : ''}"><input type="checkbox" data-path="areas.${key}" data-kind="bool" ${on ? 'checked' : ''}><span class="sw"></span>${label}</label>`;
+}
+function countsHTML(tiers, kept) {
+  const pill = (n, l) => `<div class="count-pill"><b>${n ?? 0}</b><span>${l}</span></div>`;
+  return `<div class="counts">${pill(tiers?.apply, 'Apply today')}${pill(tiers?.strong, 'Strong')}${pill(tiers?.stretch, 'Stretch')}${pill(tiers?.more, 'More')}${pill(kept, 'kept in all')}</div>`;
+}
+const summaryHTML = (lines) => `<details class="how"><summary>How we got here (the arithmetic)</summary><ol>${(lines || []).map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
+function lastRunCard(last) {
+  if (!last) return `<div class="card last-run empty"><div class="big">🌷</div>No runs yet. Press the big button and your first list appears here.</div>`;
+  return `<div class="card last-run"><h3>🗓️ Last run · ${esc(when(last.runAt))}</h3>${countsHTML(last.tiers, last.kept)}${summaryHTML(last.summary)}
+    <div class="row" style="margin-top:14px"><a class="btn" href="#/jobs/${enc(last.stamp)}">See my jobs →</a></div></div>`;
+}
+async function home() {
+  await loadSettings();
+  const st = await api('/api/state');
+  const d = S.draft;
+  const hi = window.DATA?.me?.first;
+  view.innerHTML = `<section class="hero"><h1>Hi${hi ? ` ${esc(hi)}` : ''} 🌸</h1>
+    <p class="lead">Fresh data analyst, data scientist and BI roles around LA, read straight from employers' own job boards. Choose two things, then press the big button.</p></section>
+    <div class="card quick">
+      <div><div class="field-label"><span>💰 Lowest pay you'd take</span><span class="val" data-out="payFloorAnnual" data-fmt="k">${F.k(d.payFloorAnnual)}</span></div>
+        <input type="range" min="40000" max="200000" step="5000" value="${d.payFloorAnnual}" data-path="payFloorAnnual" data-kind="num" aria-label="Lowest pay">
+        <div class="hint">Roles whose posted top pay is under this are left out. Roles that don't list pay stay in.</div></div>
+      <div><div class="field-label"><span>📍 Where</span></div>
+        <div class="toggles">${areaToggle('la', 'Los Angeles')}${areaToggle('oc', 'Orange County')}${areaToggle('remote', 'Remote (US)')}</div></div>
+    </div>
+    <div class="hero go-wrap"><button class="big-btn" id="go">✨ Find my jobs</button>
+      <div class="hint">${st.web ? `Reads ${st.boards} company job boards from this ${matchMedia('(pointer: coarse)').matches ? 'phone (Wi-Fi recommended)' : 'browser'}, about a minute. Adzuna roles come from runs on Alex's PC.` : `Reads ${st.boards} job boards${st.adzuna ? ' and Adzuna' : ''}; about a minute.`} It never applies or contacts anyone.</div></div>
+    ${st.web && !st.synced?.resume ? '<div class="note" style="margin-top:12px">Your resume and settings arrive the first time the job finder on Alex\'s PC syncs. Until then, runs here use plain default settings.</div>' : ''}
+    <div id="progress" class="progress"></div>
+    <div id="lastrun">${lastRunCard(st.last)}</div>`;
+  $('#go').onclick = startHunt;
+  if (st.hunting) attachHunt();
+}
+async function startHunt() {
+  const btn = $('#go');
+  btn.disabled = true;
+  if (dirty() && !(await saveSettings())) { btn.disabled = false; return; }
+  try { await api('/api/hunt', {}); attachHunt(); }
+  catch (e) { btn.disabled = false; toast(e.message + (e.data?.errors ? `: ${e.data.errors[0].path} ${e.data.errors[0].message}` : ''), true); }
+}
+const STEP_LABEL = {
+  boards: (e) => `Reading ${e.total ?? ''} job boards`, adzuna: () => 'Asking Adzuna', usajobs: (e, h) => (h.usajobs ? 'Asking USAJobs' : 'USAJobs (no key yet, skipped)'),
+  fold: () => 'Folding duplicates', filter: () => 'Filtering', rank: () => 'Ranking', prep: () => 'Getting prep ready', report: () => 'Writing your list',
+  tracker: () => 'Updating your tracker', growth: () => 'Looking for new employers',
+};
+function attachHunt() {
+  const box = $('#progress');
+  if (!box) return;
+  $('#go') && ($('#go').disabled = true);
+  const h = { steps: [], start: {} };
+  const draw = (fin) => {
+    box.innerHTML = `<ul class="steps">${h.steps.map((s, i) => {
+      const done = fin || i < h.steps.length - 1;
+      const bar = s.stage === 'boards' && s.total ? `<div class="bar"><i style="width:${Math.round((100 * s.done) / s.total)}%"></i></div>` : '';
+      return `<li class="${done ? 'done' : 'now'}"><span class="ic">${done ? '✓' : '•'}</span><div style="flex:1">${esc(STEP_LABEL[s.stage]?.(s, h.start) || s.message)}${done ? '' : '…'}${bar}</div>${s.total ? `<span class="count">${s.done} / ${s.total}</span>` : ''}</li>`;
+    }).join('')}</ul>`;
+  };
+  let stop = () => {};
+  const es = { close: () => stop() };
+  const onEvent = (e) => {
+    if (e.type === 'start') { h.start = e; h.steps = []; draw(); }
+    if (e.type === 'progress' && e.stage !== 'done') {
+      const last = h.steps[h.steps.length - 1];
+      if (last && last.stage === e.stage) Object.assign(last, e); else h.steps.push({ ...e });
+      draw();
+    }
+    if (e.type === 'finished') {
+      es.close(); draw(true);
+      box.insertAdjacentHTML('beforeend', `<div class="done-box"><div class="sparkles">${['✨', '🌸', '💖', '✨', '🌷', '⭐'].map((s, i) => `<span style="left:${12 + i * 15}%;animation-delay:${i * 0.12}s">${s}</span>`).join('')}</div>
+        <h2>Done! ✨</h2><p class="muted">${e.kept} roles kept in ${e.secs} s.</p>${countsHTML(e.tiers, e.kept)}
+        <a class="btn" href="#/jobs/${enc(e.stamp)}" style="font-size:19px;padding:14px 30px">See my jobs →</a></div>`);
+      $('#go') && ($('#go').disabled = false);
+      api('/api/state').then((st) => { const lr = $('#lastrun'); if (lr) lr.innerHTML = lastRunCard(st.last); });
+    }
+    if (e.type === 'failed') { es.close(); box.insertAdjacentHTML('beforeend', `<div class="note warn" style="margin-top:12px">😿 The run stopped: ${esc(e.message)}</div>`); $('#go') && ($('#go').disabled = false); }
+    if (e.type === 'idle') es.close();
+  };
+  stop = window.DATA.huntEvents(onEvent);
+}
+
+// ---------- results ----------
+function chipsFor(j, firstRun) {
+  return [
+    j.isNew && !firstRun ? '<span class="chip new">new</span>' : '',
+    j.status !== 'new' ? `<span class="chip status">${STATUS_ICON[j.status] || ''} ${esc(j.status)}</span>` : '',
+    j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
+    ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
+    ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
+    ...j.gaps.map((s) => `<span class="chip gap" title="asked for; not on your resume">gap: ${esc(s)}</span>`),
+    ...j.tags.map((s) => `<span class="chip${/staffing|pipeline|repost/.test(s) ? ' bad' : s.startsWith('stretch') ? ' lav' : ''}">${esc(s)}</span>`),
+  ].join('');
+}
+function metaFor(j) {
+  return `<span>📍 <b>${esc(j.locLabel)}</b> ${esc(j.locText)}${j.workplace && j.workplace !== 'unknown' ? ` · ${esc(j.workplace)}` : ''}</span>
+    <span>💰 ${j.pay ? `<b>${esc(j.pay)}</b>` : 'pay not listed'}</span><span>🕒 ${esc(j.ageBasis)} ${esc(j.ageText)} ago</span>${j.years != null ? `<span>🎓 asks ${j.years}+ yrs</span>` : ''}`;
+}
+function cardHTML(j, run) {
+  return `<a class="jcard t-${j.tier}" href="#/job/${enc(run.stamp)}/${enc(j.id)}"><div class="bubble">${j.score}<small>score</small></div>
+    <div class="ttl">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
+    <div class="meta">${metaFor(j)}</div><div class="chips">${chipsFor(j, run.firstRun)}</div><span class="chev">›</span></a>`;
+}
+async function jobs(stamp) {
+  const r = await api(`/api/run${stamp ? `?stamp=${enc(stamp)}` : ''}`);
+  if (!r.run) { view.innerHTML = `<div class="card empty"><div class="big">🌷</div><p>No runs yet.</p><a class="btn" href="#/home">Go find some jobs</a></div>`; return; }
+  const run = S.run = r.run;
+  const f = S.filters;
+  view.innerHTML = `<h1>My jobs</h1>
+    <div class="muted">Run of ${esc(when(run.runAt))}${run.where === 'web' ? ' · in a browser, boards only' : ''}${run.latest ? '' : ' (an earlier run)'} · ${run.jobs.length} roles · <a href="#/runs">other runs</a></div>
+    ${run.legacy ? '<div class="note" style="margin-top:12px">This run was made before the app, so the posting text wasn\'t saved. Press Find my jobs for a run with everything.</div>' : ''}
+    <div class="card" style="margin-top:14px">${countsHTML(run.tiers, run.jobs.length)}${summaryHTML(run.summary)}</div>
+    <div class="filters">
+      <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
+      <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
+      <select id="f-pay" aria-label="Pay"><option value="0">Any pay</option><option value="90000">Top pay ≥ $90k</option><option value="110000">Top pay ≥ $110k</option><option value="130000">Top pay ≥ $130k</option><option value="-1">Pay listed only</option></select>
+      <select id="f-sort" aria-label="Sort"><option value="score">Sort: best fit</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option></select>
+      <label class="check"><input type="checkbox" id="f-done" ${f.done ? 'checked' : ''}> show applied</label>
+      <label class="check"><input type="checkbox" id="f-skip" ${f.skip ? 'checked' : ''}> show skipped</label>
+    </div>
+    <div id="out"></div>
+    <h2>Why roles were left out <small>first reason per role; the full list is in drops.csv</small></h2>
+    <div class="card"><div class="chips">${(run.dropCounts || []).map(([k, n]) => `<span class="chip">${esc(k)}: <b>${n}</b></span>`).join('')}</div></div>
+    <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${s.name === 'adzuna' || s.name === 'usajobs' ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
+    ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}`;
+  $('#f-loc').value = f.loc; $('#f-pay').value = f.pay; $('#f-sort').value = f.sort;
+  for (const id of ['q', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`).addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
+  renderList();
+}
+function renderList() {
+  const run = S.run, f = S.filters;
+  const q = f.q.trim().toLowerCase(), pay = Number(f.pay);
+  const hiddenSkip = run.jobs.filter((j) => j.status === 'skip').length;
+  const list = run.jobs.filter((j) => {
+    if (!f.done && DONE.includes(j.status)) return false;
+    if (!f.skip && j.status === 'skip') return false;
+    if (q && !`${j.title} ${j.company} ${j.matched.join(' ')} ${j.industry} ${j.locText}`.toLowerCase().includes(q)) return false;
+    if (f.loc === 'la' && !String(j.loc).startsWith('la')) return false;
+    if (f.loc === 'oc' && j.loc !== 'oc') return false;
+    if (f.loc === 'remote' && !String(j.loc).startsWith('remote')) return false;
+    if (pay === -1 && !j.payMax) return false;
+    if (pay > 0 && j.payMax < pay) return false;
+    return true;
+  });
+  const by = { score: (a, b) => b.score - a.score, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax };
+  list.sort(by[f.sort]);
+  const SECTIONS = [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
+    ['stretch', 'Stretch', 'a reach: senior title, 4–5 years, a degree ask or similar'], ['more', 'More', 'kept by the filters, lower score']];
+  let html = run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '';
+  for (const [key, name, sub] of SECTIONS) {
+    if (key === 'new' && run.firstRun) continue;
+    const items = key === 'new' ? list.filter((j) => j.isNew && j.tier !== 'more') : list.filter((j) => j.tier === key);
+    const body = items.length ? `<div class="cards">${items.map((j) => cardHTML(j, run)).join('')}</div>` : `<p class="empty">${key === 'new' ? 'Nothing new since the last run. 🌙' : 'None here right now.'}</p>`;
+    const head = `<h2>${name} <small>${items.length} · ${sub}</small></h2>`;
+    html += key === 'more' ? `<details class="more-sec"><summary>${head}</summary>${body}</details>` : head + body;
+  }
+  if (hiddenSkip && !f.skip) html += `<p class="small muted">${hiddenSkip} role${hiddenSkip > 1 ? 's' : ''} you marked skip ${hiddenSkip > 1 ? 'are' : 'is'} hidden.</p>`;
+  $('#out').innerHTML = html;
+}
+
+// ---------- job detail ----------
+async function job(stamp, id, tab = 'posting') {
+  const key = `${stamp}|${id}`;
+  if (!S.jobData || S.jobData.key !== key) S.jobData = { key, ...(await api(`/api/job?stamp=${enc(stamp)}&id=${enc(id)}`)) };
+  const r = S.jobData, j = r.job;
+  const tabs = [['posting', '📄 Posting'], ['why', '💡 Why this score'], ['prep', '📝 Prep'], ['tailor', '✂️ Tailor resume'], ['tracker', '📌 Tracker']];
+  view.innerHTML = `<a class="back" href="#/jobs/${enc(stamp)}">← Back to my jobs</a>
+    <div class="job-head t-${j.tier}"><div><h1>${esc(j.title)}</h1><div class="muted" style="font-size:19px">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : ''}</div>
+      <div class="meta">${metaFor(j)}</div>
+      <div class="row"><a class="btn" href="${esc(j.apply)}" target="_blank" rel="noopener">Open the apply page ↗</a><a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Posting ↗</a>
+      <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span></div></div>
+      <div class="bubble">${j.score}<small>score</small></div></div>
+    <nav class="seg">${tabs.map(([k, l]) => `<a href="${k === 'tailor' ? `#/tailor/${enc(stamp)}/${enc(id)}` : `#/job/${enc(stamp)}/${enc(id)}/${k}`}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <div id="tab"></div>`;
+  const Tab = { posting: postingTab, why: whyTab, prep: prepTab, tracker: trackerTab }[tab] || postingTab;
+  $('#tab').innerHTML = (tab === 'prep' ? tailorCTA(stamp, r) : '') + Tab(r);
+  if (tab === 'tracker') bindTracker(stamp, r);
+  if (tab === 'prep') bindPrep(stamp, r);
+}
+
+// Highlight her skills (green), skills she lacks (amber) and degree-only ones (lilac) in the posting.
+function highlighter(list) {
+  const res = list.map((s) => { try { return { re: new RegExp(s.pattern, s.flags), cls: s.has === true ? 'ok' : s.has === 'adjacent' ? 'adj' : 'gap', key: s.key }; } catch { return null; } }).filter(Boolean);
+  return (line) => {
+    const marks = [];
+    for (const r of res) {
+      r.re.lastIndex = 0;
+      let m;
+      while ((m = r.re.exec(line))) {
+        if (!m[0]) { r.re.lastIndex++; continue; }
+        const a = m.index, b = a + m[0].length;
+        if (!marks.some((x) => a < x.b && b > x.a)) marks.push({ a, b, cls: r.cls, key: r.key });
+      }
+    }
+    marks.sort((x, y) => x.a - y.a);
+    let out = '', pos = 0;
+    for (const m of marks) { out += esc(line.slice(pos, m.a)) + `<mark class="${m.cls}" title="${esc(m.key)}">${esc(line.slice(m.a, m.b))}</mark>`; pos = m.b; }
+    return out + esc(line.slice(pos));
+  };
+}
+function postingHTML(text, hl) {
+  let html = '', list = false;
+  for (const raw of String(text).split('\n')) {
+    const l = raw.trim();
+    if (!l) { if (list) { html += '</ul>'; list = false; } continue; }
+    if (/^(•|[-*–])\s*/.test(l)) { if (!list) { html += '<ul>'; list = true; } html += `<li>${hl(l.replace(/^(•|[-*–])\s*/, ''))}</li>`; continue; }
+    if (list) { html += '</ul>'; list = false; }
+    const heading = l.length <= 70 && !/[.;,]$/.test(l) && l.split(/\s+/).length <= 9;
+    html += heading ? `<h4>${hl(l)}</h4>` : `<p>${hl(l)}</p>`;
+  }
+  return html + (list ? '</ul>' : '');
+}
+function postingTab(r) {
+  const j = r.job;
+  if (!j.text) return `<div class="note">This run was made before the app saved posting text. <a href="${esc(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a>, or press Find my jobs on Home for a fresh run.</div>`;
+  const also = (j.alsoListed || []).length ? `<p class="small muted">Also listed ${j.alsoListed.length} more time${j.alsoListed.length > 1 ? 's' : ''}: ${j.alsoListed.map((a, i) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.source)} ${i + 1}</a>`).join(' · ')}</p>` : '';
+  return `${j.snippet ? '<div class="note" style="margin-bottom:12px">Adzuna shares only the first 500 characters of this posting. <b>Open the posting</b> for the full text.</div>' : ''}
+    <div class="row small" style="margin-bottom:10px"><mark class="ok">on your resume</mark><mark class="gap">asked for, not on your resume</mark><mark class="adj">via your degree</mark></div>
+    <div class="card posting">${postingHTML(j.text, highlighter(r.highlight))}</div>${also}`;
+}
+
+function partHelp(p, s) {
+  const L = p.label;
+  if (L.startsWith('title: entry')) return 'Entry or associate level titles get a small boost.';
+  if (L.startsWith('title:')) return 'How well the job title matches the kinds of roles you want (Preferences → Job titles).';
+  if (L.startsWith('skills:')) return `Skills from your resume that the posting mentions, weighted, capped at ${s.skillsPointsMax}.`;
+  if (L.startsWith('gaps:')) return `Tools the posting asks for that aren't on your resume: −${s.gapPenaltyEach} each, at most −${s.gapPenaltyMax}.`;
+  if (L.startsWith('pay:')) return `Middle of the posted range. Full points at ${F.k(s.payFullScoreAnnual)}.`;
+  if (L.startsWith('location:')) return 'LA scores highest, then LA-or-remote, Orange County, then remote.';
+  if (L.startsWith('fresh:')) return 'Newer postings score higher: the first review batch closes in about 9 days.';
+  if (L.startsWith('years:')) return 'How many years of experience the posting asks for.';
+  if (L === 'stretch role') return 'A reach (see the stretch tag below).';
+  if (L.startsWith('staffing')) return 'Posted by a staffing agency, not the employer.';
+  if (L.startsWith('pipeline')) return 'Wording like "talent pool" or "future opportunities": maybe not a live opening.';
+  if (L.startsWith('repost')) return 'The same role was posted before; it may be hard to fill or stale.';
+  if (L === 'contract') return 'A contract or temporary role.';
+  if (L.startsWith('modeling-heavy')) return 'Asks for several machine-learning or experimentation methods.';
+  if (L.startsWith('no SQL')) return 'The posting names none of SQL, Tableau, Power BI, BigQuery, Python or R.';
+  if (L.startsWith('no pay range')) return 'California requires a pay range in postings; this one has none.';
+  if (L.startsWith('Adzuna pay estimate')) return "Adzuna's own pay estimate is under your floor.";
+  if (L.startsWith('past tie')) return 'A place you have a real connection with.';
+  if (L.startsWith('preferred industry')) return 'An industry you marked as preferred.';
+  return '';
+}
+function tagHelp(t, s) {
+  const k = F.k(s.payFloorAnnual);
+  const M = [
+    [/^contract$/, `Contract or temporary role (−${s.penalties.contract}). Contract roles need at least $${s.contractMinHourly}/h.`],
+    [/^remote, US eligibility/, "Remote, but the posting doesn't say US residents are eligible. Check before applying."],
+    [/^snippet only/, 'Adzuna shares only 500 characters; open the posting for the full text.'],
+    [/^estimated pay under/, `Adzuna estimates the pay under ${k}; the employer may pay more.`],
+    [/^stretch: senior or lead title, years unknown/, "A senior or lead title that doesn't say how many years it wants."],
+    [/^stretch: senior or lead title/, 'A senior or lead title that asks 4 years or fewer.'],
+    [/^stretch: asks/, 'Asks 4–5 years of experience: a reach, still worth a look.'],
+    [/^stretch: PhD preferred/, 'Prefers a PhD (not required).'],
+    [/^stretch: master/, "Requires a master's degree."],
+    [/^stretch: modeling-heavy/, 'A science role asking for several modeling methods.'],
+    [/^stretch: security clearance/, 'Asks for a security clearance.'],
+    [/^modeling-heavy/, `Asks for several machine-learning or experimentation methods (−${s.penalties.modelingHeavy}).`],
+    [/^no SQL, BI tool/, `Names no SQL, BI tool or Python (−${s.penalties.noCoreTool}); may not be a hands-on data role.`],
+    [/^check: SQL and BI/, "From a short snippet: the title looks right but SQL and BI tools aren't confirmed."],
+    [/^staffing agency/, `Posted by a staffing agency (−${s.penalties.staffing}).`],
+    [/^pipeline or evergreen/, `"Talent pool" style wording (−${s.penalties.ghost}).`],
+    [/^past tie/, `A real tie from your resume (+${s.bonuses.pastTie}).`],
+    [/^repost$/, `Posted before under another listing (−${s.penalties.repost}).`],
+    [/^pay is Adzuna estimate/, "The pay shown is Adzuna's estimate, not the employer's."],
+    [/^no pay range listed/, `No pay range, which California requires (−${s.penalties.noPayInCA}).`],
+  ];
+  return M.find(([re]) => re.test(t))?.[1] || '';
+}
+function whyTab(r) {
+  const j = r.job, s = r.settings;
+  const sum = Math.round(j.parts.reduce((t, p) => t + p.points, 0) * 10) / 10;
+  const arith = j.parts.map((p, i) => `${p.points < 0 ? '−' : i ? '+' : ''}${Math.abs(p.points)}`).join(' ');
+  const t = s.tiers;
+  const tierWhy = { apply: `score ${t.applyTodayMinScore}+ and posted within ${Math.round(t.applyTodayMaxAgeHours / 24)} days`, strong: `score ${t.strongMinScore}+`, stretch: `a stretch tag and score ${t.stretchMinScore}+`, more: 'kept by the filters with a lower score' }[j.tier];
+  return `<div class="card"><h3>💡 How ${j.score} adds up</h3><table class="parts">
+    ${j.parts.map((p) => `<tr><td><b>${esc(p.label)}</b><div class="why">${esc(partHelp(p, s))}</div></td><td class="pts ${p.points > 0 ? 'plus' : 'minus'}">${p.points > 0 ? '+' : '−'}${Math.abs(p.points)}</td></tr>`).join('')}
+    <tr class="total"><td>Total: ${arith} = ${sum}, rounded to ${j.score}</td><td class="pts">${j.score}</td></tr></table>
+    <p class="muted small">Section: <b>${TIER_NAME[j.tier]}</b> (${tierWhy}).</p></div>
+    <div class="card"><h3>🧰 Skills</h3>
+      <p><b>On your resume and in the posting:</b></p><div class="chips">${j.matched.map((x) => `<span class="chip ok">${esc(x)}</span>`).join('') || '<span class="muted">none named</span>'}</div>
+      ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
+      <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}</span>`).join('') || '<span class="muted">no tool gaps found 🎉</span>'}</div></div>
+    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(x)}</span><span>${esc(tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
+}
+
+// Tiny Markdown: headings, bold, italics, links, lists, tables, quotes.
+function md(src) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = String(src).replace(/\r/g, '').split('\n');
+  let out = '', i = 0;
+  const isBlock = (l) => /^#{1,6}\s|^\||^>|^\s*([-*]|\d+\.)\s+/.test(l);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    if (/^#{1,6}\s/.test(l)) { const n = Math.min(6, l.match(/^#+/)[0].length + 1); out += `<h${n}>${inline(l.replace(/^#+\s*/, ''))}</h${n}>`; i++; continue; }
+    if (/^\|/.test(l)) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) rows.push(lines[i++]);
+      const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const body = rows.filter((r, k) => !(k === 1 && /^\|?[\s:|-]+\|?$/.test(r)));
+      out += `<table><thead><tr>${cells(body[0]).map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.slice(1).map((r) => `<tr>${cells(r).map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      continue;
+    }
+    if (/^>/.test(l)) { const q = []; while (i < lines.length && /^>/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, '')); out += `<blockquote>${inline(q.join(' '))}</blockquote>`; continue; }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l), items = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/, ''));
+      out += `<${ordered ? 'ol' : 'ul'}>${items.map((x) => `<li>${inline(x)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+      continue;
+    }
+    const p = [];
+    while (i < lines.length && lines[i].trim() && !isBlock(lines[i])) p.push(lines[i++]);
+    out += `<p>${inline(p.join(' '))}</p>`;
+  }
+  return out;
+}
+const copyBtn = (text) => `<button class="copy" data-copy="${esc(text)}">Copy</button>`;
+function addCopyButtons(root) {
+  for (const el of $$('li, td, p', root)) {
+    const m = el.textContent.trim().match(/^["“]([^"”]{20,})["”]/);
+    if (m && !$('.copy', el)) el.insertAdjacentHTML('beforeend', copyBtn(m[1]));
+  }
+  for (const h of $$('h2, h3', root)) {
+    if (/skills line|summary line|recruiter note/i.test(h.textContent) && h.nextElementSibling?.tagName === 'P') h.nextElementSibling.insertAdjacentHTML('beforeend', copyBtn(h.nextElementSibling.textContent.trim()));
+  }
+}
+const STATUS_CHIP = { match: 'ok', partial: 'lav', gap: 'gap', unclear: '' };
+function autoHTML(a) {
+  const reqs = a.requirements.map((q) => `<div class="req-row"><div><span class="chip ${STATUS_CHIP[q.status]}">${q.status === 'unclear' ? 'check' : q.status}</span> ${esc(q.requirement)}</div>
+    ${q.evidence.map((e) => `<div class="q">“${esc(e.text)}” <span class="muted small">(${esc(e.where)})</span>${copyBtn(e.text)}</div>`).join('')}
+    ${q.lacking.length ? `<div class="small muted" style="margin-top:4px">Not on your resume: ${q.lacking.map(esc).join(', ')}</div>` : ''}</div>`).join('');
+  return `<div class="row" style="margin-bottom:12px"><span class="label-auto">⚙️ Automatic prep</span><span class="muted small">Built by code from your resume file. Every quote is your own bullet, word for word; nothing is added or changed.</span></div>
+    <div class="card"><h3>⭐ Lead with these 3 bullets</h3><ol>${a.lead.map((b) => `<li style="margin:8px 0">“${esc(b.text)}” <span class="muted small">(${esc(b.where)})</span>${copyBtn(b.text)}</li>`).join('')}</ol></div>
+    <div class="card"><h3>🧰 Your skills, this posting's words first</h3>${a.skillsLines.map((l) => `<p>${esc(l.text)}${copyBtn(l.text)}</p>`).join('')}
+      <div class="hint">The same skills as your resume, reordered so the ones this posting names come first. Nothing added.</div></div>
+    <div class="card"><h3>📋 Requirements vs your record</h3>${a.reqFound ? '' : '<p class="small muted">No requirements heading was found, so these lines come from the whole posting.</p>'}
+      <div class="req">${reqs || '<p class="muted">No requirement lines found.</p>'}</div></div>
+    <div class="card"><h3>🌱 Honest gaps</h3><ul>${a.gaps.map((g) => `<li>${esc(g)}</li>`).join('') || '<li>None found by code. Read the posting once more anyway.</li>'}</ul></div>`;
+}
+function prepTab(r) {
+  const j = r.job;
+  if (r.packet?.kind === 'claude') {
+    return `<div class="row" style="margin-bottom:12px"><span class="label-auto" style="background:var(--okbg);color:var(--ok)">✍️ Written by Claude</span><span class="muted small">${esc(r.packet.path)} · quotes checked against your resume</span></div>
+      <div class="card md" id="packet">${md(r.packet.md)}</div>`;
+  }
+  let html = '';
+  if (r.packet?.kind === 'short') html += `<div class="row" style="margin-bottom:12px"><span class="label-auto">⚙️ Short packet, written by code</span><span class="muted small">${esc(r.packet.path)}</span></div><div class="card md" id="packet">${md(r.packet.md)}</div>`;
+  if (r.auto) html += (html ? '<h2>Automatic prep</h2>' : '') + autoHTML(r.auto);
+  if (!r.packet && !r.auto) html += '<div class="note">This run did not save the posting text, so automatic prep can\'t be built. Press Find my jobs for a fresh run.</div>';
+  html += `<div class="card" style="margin-top:16px"><h3>✍️ Want a deeper, hand-written packet?</h3>
+    <p class="muted">Queue it for Claude. Claude can't be called from this app, so the role waits in a list; in his next Claude session, Alex says <b>"write the queued packets"</b>, and the packet shows up here.</p>
+    <button class="btn soft" id="queue" ${j.queued ? 'disabled' : ''}>${j.queued ? 'Queued for Claude ✓' : '💌 Queue for Claude'}</button></div>`;
+  return html;
+}
+function bindPrep(stamp, r) {
+  const p = $('#packet');
+  if (p) addCopyButtons(p);
+  const q = $('#queue');
+  if (q) q.onclick = async () => {
+    try { const x = await api('/api/prep/queue', { stamp, id: r.job.id }); r.job.queued = true; q.disabled = true; q.textContent = 'Queued for Claude ✓'; toast(`Queued 💌 ${x.count} role${x.count > 1 ? 's' : ''} waiting for Claude.`); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+function tailorCTA(stamp, r) {
+  const v = r.resume?.versions || [];
+  return `<div class="card cta"><div><h3>✂️ Make your resume for this job</h3><p class="muted" style="margin:0">Your resume and these suggestions side by side: apply the ones you like, edit anything, then download a PDF or Word file named for this job. Your main resume never changes.${v.length ? ` <b>${v.length} version${v.length > 1 ? 's' : ''} saved.</b>` : r.resume?.draft ? ' <b>A draft is waiting.</b>' : ''}</p></div>
+    <a class="btn" href="#/tailor/${enc(stamp)}/${enc(r.job.id)}">${v.length || r.resume?.draft ? 'Open the tailor' : 'Start tailoring'} →</a></div>`;
+}
+function trackerTab(r) {
+  const j = r.job;
+  const rv = r.resume?.versions || [];
+  const resumeCard = `<div class="card"><h3>📄 Resume for this role</h3>${rv.length ? rv.map((v) => `<div class="small">v${v.v} · ${esc(when(v.savedAt))} · ${versionLinks(r.resume.folder, v)}</div>`).join('') : '<p class="muted" style="margin:0">No tailored version yet.</p>'}
+    <div class="row" style="margin-top:10px"><a class="btn soft small" href="#/tailor/${enc(S.jobData.key.split('|')[0])}/${enc(j.id)}">✂️ Tailor resume</a></div></div>`;
+  return `${resumeCard}<div class="card"><h3>📌 Where are you with this one?</h3>
+    <div class="pills">${STATUSES.map((s) => `<button class="pill ${j.status === s ? 'on' : ''}" data-status="${s}">${STATUS_ICON[s]} ${s}</button>`).join('')}</div>
+    <div class="hint" style="margin-top:10px">Saved right away${WEB() ? ' and synced to your other devices' : ' to data/tracker.csv'}. "skip" hides the role from your lists; "applied" roles never show as new again.</div></div>
+    <div class="card"><h3>🗒️ Notes</h3><textarea id="notes" placeholder="Who you talked to, what you sent, dates…">${esc(j.notes)}</textarea>
+    <div class="row" style="margin-top:10px"><button class="btn small" id="save-notes">Save notes</button><span id="n-msg" class="saved"></span></div></div>`;
+}
+function bindTracker(stamp, r) {
+  for (const b of $$('[data-status]')) b.onclick = async () => {
+    try {
+      const x = await api('/api/tracker', { stamp, id: r.job.id, status: b.dataset.status });
+      r.job.status = x.status;
+      $$('[data-status]').forEach((y) => y.classList.toggle('on', y.dataset.status === x.status));
+      $('#head-status').textContent = `${STATUS_ICON[x.status]} ${x.status}`;
+      toast(x.status === 'applied' ? 'Marked applied 📨 Good luck!' : x.status === 'offer' ? 'An offer! 🎉🎉🎉' : `Saved: ${x.status}`);
+    } catch (e) { toast(e.message, true); }
+  };
+  $('#save-notes').onclick = async () => {
+    try { const x = await api('/api/tracker', { stamp, id: r.job.id, notes: $('#notes').value }); r.job.notes = x.notes; $('#n-msg').textContent = 'Saved ✓'; }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+// ---------- preferences ----------
+function rangeField(label, path, min, max, step, fmt, hint) {
+  const v = getP(S.draft, path);
+  return `<div><div class="field-label"><span>${label}</span><span class="val" data-out="${path}" data-fmt="${fmt}">${F[fmt](v)}</span></div>
+    <input type="range" min="${min}" max="${max}" step="${step}" value="${esc(v)}" data-path="${path}" data-kind="num" aria-label="${esc(label)}">${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+}
+function numField(label, path, hint, min = 0, max = 1000, step = 1) {
+  return `<label class="row" style="justify-content:space-between;margin:8px 0"><span>${label}${hint ? `<div class="hint">${hint}</div>` : ''}</span>
+    <input type="number" class="num" min="${min}" max="${max}" step="${step}" value="${esc(getP(S.draft, path))}" data-path="${path}" data-kind="num" aria-label="${esc(label)}"></label>`;
+}
+function toggle(label, path, kind = 'bool') {
+  const v = getP(S.draft, path);
+  const on = kind === 'notdisabled' ? !v : v !== false;
+  return `<label class="toggle ${on ? 'on' : ''}"><input type="checkbox" data-path="${path}" data-kind="${kind}" ${on ? 'checked' : ''}><span class="sw"></span>${label}</label>`;
+}
+function seg(path, options) {
+  const cur = getP(S.draft, path);
+  return `<div class="segmented">${options.map(([v, l]) => `<button type="button" data-seg="${path}" data-value="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+function chipList(path, placeholder) {
+  const list = getP(S.draft, path) || [];
+  return `<div class="chips">${list.map((c, i) => `<span class="chip">${esc(c)}<button data-remove="${path}" data-i="${i}" title="Remove ${esc(c)}">×</button></span>`).join('')}</div>
+    <input class="text" data-add="${path}" placeholder="${esc(placeholder)} (press Enter)" style="margin-top:8px;max-width:340px">`;
+}
+const PEN_LABEL = { stretch: 'Stretch role', staffing: 'Staffing agency', ghost: '"Talent pool" wording', repost: 'Repost', noPayInCA: 'No pay range (CA)', contract: 'Contract role', remoteUnclear: 'Remote, US eligibility unclear', modelingHeavy: 'Modeling-heavy analyst role', noCoreTool: 'No SQL, BI tool or Python named', payEstimateUnderFloor: 'Adzuna pay estimate under the floor', clearance: 'Security clearance' };
+async function prefs() {
+  await loadSettings();
+  const d = S.draft;
+  const y = window.scrollY;
+  const warn = (S.check?.warnings || []).map((w) => `<li><span class="mono">${esc(w.path)}</span> ${esc(w.message)}</li>`).join('');
+  view.innerHTML = `<div class="narrow"><h1>Preferences</h1><p class="muted">Everything the finder uses to choose and rank roles. Change anything, then press <b>Save</b> at the bottom. ${WEB() ? 'It saves to your account and reaches Alex\'s PC on its next sync.' : 'The old file is kept in config/history.'}</p>
+  <div class="prefs">
+    <div class="card"><h3>💰 Pay</h3><div class="grid2">
+      ${rangeField('Lowest pay you\'d take', 'payFloorAnnual', 40000, 200000, 5000, 'k', 'Roles whose posted top pay is under this are left out (hourly × 2080). Roles without pay stay in.')}
+      ${rangeField('Pay that earns full points', 'payFullScoreAnnual', 60000, 250000, 5000, 'k', 'The middle of the range at or above this earns all the pay points.')}
+      ${rangeField('Pay that earns no points', 'payZeroScoreAnnual', 0, 150000, 5000, 'k')}
+      <div>${numField('Contract roles: lowest hourly pay', 'contractMinHourly', 'In dollars per hour.', 0, 300)}<div class="field-label" style="margin-top:10px"><span>Contract roles</span></div>${seg('contractRoles', [['keep', `Keep (−${d.penalties.contract})`], ['drop', 'Leave out']])}</div>
+    </div></div>
+
+    <div class="card"><h3>🕒 Freshness</h3>
+      ${rangeField('Oldest posting to keep', 'maxAgeDays', 3, 60, 1, 'days', 'Early applicants get seen first; the first review batch closes in about 9 days.')}
+      <p><b>Points for newer postings</b></p>${d.freshness.map((f, i) => `<div class="row" style="margin:6px 0">Up to <input type="number" class="num" min="1" max="10000" value="${f.maxHours}" data-path="freshness.${i}.maxHours" data-kind="num" aria-label="hours"> hours old → <input type="number" class="num" min="-50" max="100" value="${f.points}" data-path="freshness.${i}.points" data-kind="num" aria-label="points"> points <span class="muted small">(${esc(f.label)})</span></div>`).join('')}
+    </div>
+
+    <div class="card"><h3>📍 Where</h3>
+      <div class="toggles">${toggle('Los Angeles', 'areas.la')}${toggle('Orange County', 'areas.oc')}${toggle('Remote (US)', 'areas.remote')}</div>
+      <div class="grid2" style="margin-top:12px">
+        ${numField('LA points', 'locationPoints.la', '', -50, 100)}${numField('LA or remote points', 'locationPoints.la-remote', '', -50, 100)}
+        ${numField('Orange County points', 'locationPoints.oc', '', -50, 100)}${numField('Remote (US) points', 'locationPoints.remote-us', '', -50, 100)}
+        ${numField('Remote, US unclear points', 'locationPoints.remote-unclear', '', -50, 100)}</div>
+      <p><b>Places that count as LA</b></p>${chipList('places.la', 'Add an LA city')}
+      <p><b>Places that count as Orange County</b></p>${chipList('places.oc', 'Add an OC city')}
+    </div>
+
+    <div class="card"><h3>🎓 Seniority and years</h3>
+      <div class="field-label"><span>Senior or Lead titles that don't say how many years</span></div>${seg('seniorUnknownYears', [['drop', 'Leave them out'], ['keep', 'Keep as stretch']])}
+      <div class="grid2" style="margin-top:10px">
+        ${numField('Leave out roles asking this many years or more', 'yearsLimits.dropFrom', '', 1, 20)}
+        ${numField('Mark as stretch from this many years', 'yearsLimits.stretchFrom', '', 1, 20)}
+        ${numField('Senior or Lead titles: most years kept', 'yearsLimits.seniorMax', '', 1, 20)}
+        ${numField('Points when asking under the stretch limit', 'yearsPoints.le3', '', -50, 100)}
+        ${numField('Points when years aren\'t stated', 'yearsPoints.unknown', '', -50, 100)}
+        ${numField('Points for a stretch number of years', 'yearsPoints.stretch', '', -50, 100)}</div>
+    </div>
+
+    <div class="card"><h3>🏷️ Job titles</h3><p class="muted small">Title groups you're looking for, and their points. Switch a group off to stop matching it.</p>
+      <div class="list-rows">${d.titleGroups.map((g, i) => `<div class="list-row ${g.disabled ? 'off' : ''}">${toggle('', `titleGroups.${i}.disabled`, 'notdisabled')}<span><b>${esc(g.name)}</b></span><span class="row">points <input type="number" class="num" min="-50" max="100" value="${g.points}" data-path="titleGroups.${i}.points" data-kind="num" aria-label="points"></span></div>`).join('')}</div>
+      ${numField('Bonus for entry or associate level titles', 'juniorBonus', '', -50, 50)}
+      <p><b>Leave out titles that are…</b> <span class="muted small">(switch one off to allow it)</span></p>
+      <div class="toggles">${d.titleOut.map((o, i) => toggle(esc(o.reason), `titleOut.${i}.disabled`, 'notdisabled')).join('')}</div>
+    </div>
+
+    <div class="card"><h3>🧰 Skills</h3><p class="muted small">Points for each of your skills a posting mentions. "On your resume" follows your resume file (content.mjs), so it can't be switched here: change the resume, then ask Claude to update the flags.</p>
+      <table class="skill-table"><tr><th>Skill</th><th>On your resume</th><th>Points</th></tr>
+      ${d.skills.map((s, i) => `<tr><td>${esc(s.key)}</td><td>${s.has === true ? '<span class="chip ok">yes</span>' : s.has === 'adjacent' ? '<span class="chip lav" title="' + esc(s.note || '') + '">via degree</span>' : '<span class="chip gap">no (a gap when asked)</span>'}</td>
+        <td>${s.has === false ? '<span class="muted small">−' + d.gapPenaltyEach + ' when required</span>' : `<input type="number" class="num" min="0" max="20" value="${s.weight}" data-path="skills.${i}.weight" data-kind="num" aria-label="points">`}</td></tr>`).join('')}</table>
+      <div class="grid2">${numField('Most skill points per role', 'skillsPointsMax', '', 0, 100)}${numField('Minus points per missing tool', 'gapPenaltyEach', '', 0, 100)}${numField('Most minus points for gaps', 'gapPenaltyMax', '', 0, 100)}</div>
+    </div>
+
+    <div class="card"><h3>🏢 Industries you'd love</h3><p class="muted small">Tap to mark. Companies in these industries get bonus points.</p>
+      <div class="chips">${d.industries.map((x) => `<span class="chip ${d.preferredIndustries.includes(x) ? 'ok' : 'add'}" data-industry="${esc(x)}" role="button" tabindex="0">${d.preferredIndustries.includes(x) ? '💗 ' : ''}${esc(x)}</span>`).join('')}</div>
+      ${numField('Bonus points', 'bonuses.preferredIndustry', '', 0, 100)}
+    </div>
+
+    <div class="card"><h3>🎯 Sections and prep</h3><div class="grid2">
+      ${numField('"Apply today": lowest score', 'tiers.applyTodayMinScore', '', 0, 200)}${numField('"Apply today": newest within (hours)', 'tiers.applyTodayMaxAgeHours', '', 1, 10000)}
+      ${numField('"Strong": lowest score', 'tiers.strongMinScore', '', 0, 200)}${numField('"Stretch": lowest score', 'tiers.stretchMinScore', '', 0, 200)}</div>
+      ${rangeField('Prep packets queued per run', 'topN', 0, 30, 1, 'n', 'The best roles without a packet get queued for Claude after each run.')}
+    </div>
+
+    <div class="card"><h3>➖ Minus points</h3><div class="grid2">${Object.keys(d.penalties).map((k) => numField(PEN_LABEL[k] || k, `penalties.${k}`, '', 0, 100)).join('')}${numField(`Past tie bonus${(d.pastTies || []).length ? ` (${d.pastTies.map((t) => t.name).join(', ')})` : ''}`, 'bonuses.pastTie', '', 0, 100)}</div></div>
+
+    <div class="card"><h3>🔎 Adzuna search</h3><p class="muted small">Each search term costs about one Adzuna call per run (your plan allows 500 a day).${WEB() ? ' Used by runs on Alex\'s PC only.' : ''}</p>
+      ${chipList('adzuna.what', 'Add a search term')}
+      <div class="grid2" style="margin-top:12px">${rangeField('Search radius', 'adzuna.distanceKm', 5, 100, 5, 'km')}${numField('Pages per term (50 results each)', 'adzuna.pages', '', 1, 5)}</div>
+      <label>Search around <input class="text" value="${esc(d.adzuna.where)}" data-path="adzuna.where" style="max-width:340px"></label>
+    </div>
+
+    <div class="card"><h3>🏛️ USAJobs (federal roles)</h3><p class="muted small">Used only when a USAJobs key is saved on the Keys page.</p>
+      <p><b>Job series</b> <span class="muted small">(e.g. 0343 management analyst, 1530 statistician, 1560 data science)</span></p>${chipList('usajobs.jobCategoryCodes', 'Add a 4-digit series')}
+      <div class="grid2" style="margin-top:12px">${rangeField('Search radius', 'usajobs.radiusMiles', 5, 100, 5, 'mi')}</div>
+    </div>
+
+    <details class="card"><summary><b>🧪 Advanced: title patterns</b> <span class="muted small">(for Alex; regular expressions, checked before saving)</span></summary>
+      ${warn ? `<div class="note warn" style="margin:12px 0"><b>Heads-up:</b><ul>${warn}</ul></div>` : ''}
+      ${d.titleGroups.map((g, i) => `<p><b>${esc(g.name)}</b><input class="text mono" value="${esc(g.pattern)}" data-path="titleGroups.${i}.pattern"></p>`).join('')}
+      ${d.titleOut.map((o, i) => `<p><b>Leave out: ${esc(o.reason)}</b><input class="text mono" value="${esc(o.pattern)}" data-path="titleOut.${i}.pattern"></p>`).join('')}
+      ${['seniorPattern', 'juniorPattern', 'staffingAgencies', 'gigPlatforms', 'ghostPatterns', 'clearancePattern'].map((k) => `<p><b>${k}</b><input class="text mono" value="${esc(d[k])}" data-path="${k}"></p>`).join('')}
+    </details>
+
+    <div class="card"><h3>↩️ Start over</h3><p class="muted">Put every preference back to how it was shipped on Nov 30.${WEB() ? '' : ' Your current file is kept in config/history.'}</p><button class="btn ghost" id="reset">Reset to defaults</button></div>
+  </div></div>`;
+  for (const er of S.errors) $$(`[data-path="${er.path.replace(/\[(\d+)\]/g, '.$1')}"]`).forEach((x) => x.classList.add('bad-field'));
+  $('#reset').onclick = async () => {
+    if (!confirm('Put every preference back to the shipped defaults?')) return;
+    const r = await api('/api/settings/reset', {});
+    S.saved = r.search; S.draft = clone(r.search); S.check = r.check; S.errors = [];
+    prefs(); renderSavebar(); toast('Back to the defaults 🌸');
+  };
+  window.scrollTo(0, y);
+}
+// One set of listeners for every settings control on any page.
+view.addEventListener('input', (e) => {
+  const el = e.target, p = el.dataset.path;
+  if (!p || !S.draft) return;
+  const kind = el.dataset.kind;
+  let v = el.value;
+  if (kind === 'num') v = el.value === '' || Number.isNaN(Number(el.value)) ? el.value : Number(el.value);
+  if (kind === 'bool') v = el.checked;
+  if (kind === 'notdisabled') v = el.checked ? undefined : true;
+  setP(S.draft, p, v);
+  if (el.type === 'checkbox') { el.closest('.toggle')?.classList.toggle('on', el.checked); el.closest('.list-row')?.classList.toggle('off', !el.checked); }
+  const fm = p.match(/^freshness\.(\d+)\.maxHours$/);
+  if (fm && Number.isFinite(v)) S.draft.freshness[fm[1]].label = v < 72 ? `under ${v} h` : `under ${Math.round(v / 24)} days`;
+  $$(`[data-out="${p}"]`).forEach((o) => { o.textContent = F[o.dataset.fmt](v); });
+  $$(`[data-path="${p}"]`).forEach((x) => { if (x !== el && x.type !== 'checkbox') x.value = v; });
+  el.classList.remove('bad-field');
+  renderSavebar();
+});
+view.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-seg],[data-remove],[data-industry],.copy');
+  if (!t) return;
+  if (t.classList.contains('copy')) {
+    navigator.clipboard.writeText(t.dataset.copy).then(() => { t.textContent = 'Copied ✓'; setTimeout(() => { t.textContent = 'Copy'; }, 1500); }, () => toast('Copy did not work; select the text instead.', true));
+    return;
+  }
+  if (t.dataset.seg) setP(S.draft, t.dataset.seg, t.dataset.value);
+  if (t.dataset.remove) getP(S.draft, t.dataset.remove).splice(Number(t.dataset.i), 1);
+  if (t.dataset.industry) {
+    const list = S.draft.preferredIndustries, x = t.dataset.industry;
+    if (list.includes(x)) list.splice(list.indexOf(x), 1); else list.push(x);
+  }
+  prefs(); renderSavebar();
+});
+view.addEventListener('keydown', (e) => {
+  const el = e.target;
+  if (e.key === 'Enter' && el.dataset.industry) { el.click(); return; }
+  if (e.key !== 'Enter' || !el.dataset.add) return;
+  const v = el.value.trim();
+  const list = getP(S.draft, el.dataset.add);
+  if (v && !list.some((x) => x.toLowerCase() === v.toLowerCase())) list.push(v);
+  const keep = el.dataset.add;
+  prefs(); renderSavebar();
+  $(`[data-add="${keep}"]`)?.focus();
+});
+
+// ---------- companies ----------
+async function companies() {
+  const r = S.comp = await api('/api/companies');
+  const on = r.companies.filter((c) => !c.disabled).length;
+  view.innerHTML = `<div class="narrow"><h1>Companies</h1><p class="muted">The employer job boards the finder reads (Greenhouse, Lever, Ashby). Pause one to skip it; nothing is ever deleted.</p>
+    ${r.proposed.length ? `<div class="card"><h3>🌱 Found through Adzuna, waiting for a yes</h3>${r.proposed.map((p) => `<div class="co-row"><div><b>${esc(p.name)}</b><div class="small muted">${esc(p.ats)} board "${esc(p.slug)}"${p.boardName ? ` · board name: ${esc(p.boardName)}` : ''} · ${p.jobsAtVerify} jobs, ${p.laJobsAtVerify} in LA</div></div><button class="btn small" data-accept="${esc(p.slug)}">Add</button></div>`).join('')}
+      <div class="row" style="margin-top:10px"><button class="btn soft small" data-accept="*">Add all ${r.proposed.length}</button></div></div>` : ''}
+    ${r.web ? '<div class="note" style="margin-bottom:14px">Adding a company or accepting proposed boards works in the job finder on Alex\'s PC. Pausing works here.</div>' : `<div class="card"><h3>➕ Add a company</h3>
+      <div class="row"><input class="text" id="add-name" placeholder="Company name, e.g. Hulu" style="max-width:300px"><select class="text" id="add-ind" style="max-width:170px">${r.industries.map((x) => `<option>${esc(x)}</option>`).join('')}</select><button class="btn small" id="probe">Look for its job board</button></div>
+      <div id="probe-out" style="margin-top:10px"></div>
+      <div class="hint">Checks Greenhouse, Lever and Ashby for a public board under that name. Sites like Workday can't be read.</div></div>`}
+    <div class="card"><h3>🏢 Boards <span class="muted small">${on} reading · ${r.companies.length - on} paused</span></h3>
+      <input type="search" class="text" id="co-q" placeholder="Search ${r.companies.length} boards…" style="margin-bottom:10px"><div class="co-list" id="co-list"></div></div></div>`;
+  const draw = () => {
+    const q = $('#co-q').value.trim().toLowerCase();
+    $('#co-list').innerHTML = r.companies.filter((c) => !q || `${c.name} ${c.slug} ${c.industry}`.toLowerCase().includes(q)).map((c) => `<div class="co-row ${c.disabled ? 'off' : ''}">
+      <div><b>${esc(c.name)}</b><div class="small muted">${esc(c.ats)} · ${esc(c.industry || '')}${c.laJobsAtVerify != null ? ` · ${c.laJobsAtVerify} LA jobs when checked` : ''}${c.disabled ? ` · paused: ${esc(c.disabled)}` : ''}</div></div>
+      <label class="toggle ${c.disabled ? '' : 'on'}"><input type="checkbox" data-co="${esc(c.ats)}:${esc(c.slug)}" ${c.disabled ? '' : 'checked'}><span class="sw"></span>${c.disabled ? 'Paused' : 'Reading'}</label></div>`).join('') || '<p class="empty">No board matches.</p>';
+  };
+  draw();
+  $('#co-q').oninput = draw;
+  $('#co-list').onchange = async (e) => {
+    const [ats, slug] = e.target.dataset.co.split(':');
+    try { const x = await api('/api/companies/toggle', { ats, slug, enabled: e.target.checked }); Object.assign(r.companies.find((c) => c.ats === ats && c.slug === slug), x.company); if (e.target.checked) delete r.companies.find((c) => c.ats === ats && c.slug === slug).disabled; draw(); toast(e.target.checked ? 'Reading it again ✓' : 'Paused ✓'); }
+    catch (err) { toast(err.message, true); }
+  };
+  if ($('#probe')) $('#probe').onclick = async () => {
+    const name = $('#add-name').value.trim();
+    if (!name) return toast('Type a company name first.', true);
+    $('#probe-out').innerHTML = '<p class="muted">Looking… (a few seconds)</p>';
+    try {
+      const x = await api('/api/companies/probe', { name });
+      if (!x.hit) { $('#probe-out').innerHTML = `<div class="note">No public board found for "${esc(name)}" (${x.tried} addresses tried). It may use Workday or its own site; search for it by hand.</div>`; return; }
+      if (x.known) { $('#probe-out').innerHTML = `<div class="note">Already on the list as <b>${esc(x.known.name)}</b>${x.known.disabled ? ' (paused; switch it back on below)' : ''}.</div>`; return; }
+      const h = x.hit;
+      $('#probe-out').innerHTML = `<div class="note">Found a <b>${esc(h.ats)}</b> board "<b>${esc(h.slug)}</b>"${h.boardName ? ` named <b>${esc(h.boardName)}</b>` : ''}: ${h.jobs} jobs, ${h.la} in LA, ${h.oc} in OC, ${h.remote} remote.
+        Check it's the right company, then <button class="btn small" id="add-it">Add it</button></div>`;
+      $('#add-it').onclick = async () => {
+        try { await api('/api/companies/add', { name, industry: $('#add-ind').value, ats: h.ats, slug: h.slug }); toast(`Added ${name} 🌸`); companies(); }
+        catch (err) { toast(err.message, true); }
+      };
+    } catch (err) { $('#probe-out').innerHTML = `<div class="note warn">${esc(err.message)}</div>`; }
+  };
+  for (const b of $$('[data-accept]')) b.onclick = async () => {
+    try { const x = await api('/api/companies/accept', { slugs: b.dataset.accept === '*' ? [] : [b.dataset.accept] }); toast(`Added ${x.accepted} board${x.accepted === 1 ? '' : 's'} 🌸`); companies(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- keys ----------
+async function keys() {
+  const { keys: k, names: N } = await api('/api/keys');
+  const row = (name, label, type = 'password') => `<div class="key-row"><b>${label}</b><span>${k[name].set ? `<span class="chip ok">✓ set${k[name].last4 ? ` · ends in ${esc(k[name].last4)}` : ''}</span>` : '<span class="chip gap">not set</span>'}
+    <input class="text" type="${type}" id="k-${name}" placeholder="${k[name].set ? 'Paste a new value to replace it' : 'Paste it here'}" autocomplete="off" style="margin-top:6px"></span><button class="btn small" data-key="${name}">Save</button></div>`;
+  view.innerHTML = `<div class="narrow"><h1>Keys</h1><p class="muted">Free keys that let the finder read two extra job sources. They're saved only in the .env file on this computer, and this page never shows them again: you'll see "set" and the last 4 characters.</p>
+    <div class="card"><h3>🔑 Adzuna <span class="muted small">(broad LA coverage, including employers on Workday)</span></h3>
+      ${row(N[0], 'Application ID')}${row(N[1], 'Application Key')}
+      <details class="how"><summary>How to get one</summary><ol><li>Go to <a href="https://developer.adzuna.com" target="_blank" rel="noopener">developer.adzuna.com</a> and choose Sign up.</li><li>Confirm the email.</li><li>Copy the Application ID and Application Key from the dashboard into the boxes above.</li></ol><p class="small muted">A run uses about 15 calls; the plan allows 500 a day.</p></details></div>
+    <div class="card"><h3>🏛️ USAJobs <span class="muted small">(federal roles in LA)</span></h3>
+      ${row(N[2], 'Email used to sign up', 'email')}${row(N[3], 'API key')}
+      <details class="how"><summary>How to get one</summary><ol><li>Request a key at <a href="https://developer.usajobs.gov/apirequest/" target="_blank" rel="noopener">developer.usajobs.gov/apirequest</a>.</li><li>The key arrives by email.</li><li>Save that same email and the key above.</li></ol></details></div></div>`;
+  for (const b of $$('[data-key]')) b.onclick = async () => {
+    const input = $(`#k-${b.dataset.key}`);
+    try { await api('/api/keys', { name: b.dataset.key, value: input.value }); input.value = ''; toast('Saved ✓'); keys(); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+// ---------- past runs ----------
+async function runs() {
+  const r = await api('/api/runs');
+  view.innerHTML = `<div class="narrow"><h1>Past runs</h1><p class="muted">${WEB() ? 'Runs from Alex\'s PC (the latest 3) and from your browsers.' : 'Every run is kept.'} Open one to see its list as it was (with today's statuses from your tracker).</p>
+    ${r.runs.map((x) => `<div class="card run-row"><div><b>${esc(when(x.runAt))}</b>${x.stamp === r.latest ? ' <span class="chip new">latest</span>' : ''}${x.dry ? ' <span class="chip">test run</span>' : ''}${x.where === 'web' ? ' <span class="chip">browser · boards only</span>' : ''}${x.app ? '' : ' <span class="chip">older format</span>'}
+      <div class="small muted">${x.kept} roles · apply today ${x.tiers?.apply ?? 0} · strong ${x.tiers?.strong ?? 0} · stretch ${x.tiers?.stretch ?? 0} · more ${x.tiers?.more ?? 0}</div></div>
+      <a class="btn soft small" href="#/jobs/${enc(x.stamp)}">Open</a></div>`).join('') || '<div class="card empty">No runs yet.</div>'}</div>`;
+}
+
+// ---------- search by hand ----------
+async function manual() {
+  await loadSettings();
+  view.innerHTML = `<div class="narrow"><h1>Search by hand</h1><p class="muted">These sites can't be read by a tool (their rules don't allow it), so open them yourself. Each link is already set to LA and the newest postings.</p>
+    <div class="card"><div class="list-rows">${S.saved.manualSearches.map((m) => `<a class="list-row" style="grid-template-columns:auto 1fr auto;text-decoration:none;color:inherit" href="${esc(m.url)}" target="_blank" rel="noopener"><span>🔗</span><span>${esc(m.label)}</span><span class="muted">↗</span></a>`).join('')}</div></div></div>`;
+}
+
+// ---------- top bar ----------
+$('#night').onclick = () => { const on = document.documentElement.classList.toggle('night'); localStorage.setItem('night', on ? '1' : '0'); };
+$('#quit').onclick = async () => {
+  if (dirty() && !confirm('You have unsaved preferences. Close anyway?')) return;
+  if (!confirm('Close the job finder? (Double-click app.cmd to open it again.)')) return;
+  await api('/api/quit', {}).catch(() => {});
+  const bye = window.DATA?.me?.first;
+  document.body.innerHTML = `<main class="narrow"><div class="card empty" style="margin-top:60px"><div class="big">🌸</div><h2 style="justify-content:center">See you soon${bye ? `, ${esc(bye)}` : ''}!</h2><p>The app is closed. You can close this tab.</p></div></main>`;
+};
+// Start once data.js (a module, so it runs after this script) has the data layer ready.
+const boot = () => window.DATA.ready.then(route);
+if (window.DATA) boot(); else window.addEventListener('data:loaded', boot, { once: true });
