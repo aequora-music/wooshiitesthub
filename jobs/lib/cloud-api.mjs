@@ -19,12 +19,14 @@ import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RU
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
 const DONE = ['applied', 'interview', 'offer'];
 const FORMATS = ['pdf', 'docx', 'txt'];
-const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual', 'inbox'];
+const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual', 'inbox', 'hunts'];
 const stampOf = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
-export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON, neutralDefaults = null, neutralCompanies = null, onChange = () => {} }) {
+// desktopAckMs: how long a web "Find my jobs" waits for Alex's PC to pick the request up (0 = don't ask);
+// desktopRunMs: how long it waits for the PC to finish, before reading the boards itself.
+export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON, neutralDefaults = null, neutralCompanies = null, onChange = () => {}, desktopAckMs = 25000, desktopRunMs = 6 * 60e3 }) {
   const M = {
-    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(), inbox: new Map(),
+    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(), inbox: new Map(), hunts: new Map(),
   };
   const loaded = new Set();
   const runJobs = new Map(); // stamp -> roles (a run never changes once written)
@@ -203,6 +205,9 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     const boards = companies.filter((c) => ['greenhouse', 'lever', 'ashby'].includes(c.ats)).length;
     push({ type: 'start', boards, adzuna: false, usajobs: false, web: true });
     (async () => {
+      // First ask Alex's PC for the full search (boards and Adzuna); if it doesn't answer, this device reads the boards.
+      const viaDesktop = await askDesktop(push).catch(() => null);
+      if (viaDesktop) return viaDesktop;
       const recent = headers().filter((r) => !r.dry).slice(0, RUNS_TO_SYNC);
       const earlierRuns = [];
       for (const r of recent) earlierRuns.push({ ...r, jobs: await jobsOf(r.stamp) });
@@ -218,6 +223,49 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       .finally(() => { h.running = false; });
     return true;
   }
+  // ---------- full search on Alex's PC, asked for from any device ----------
+  // hunts/{id}: { status: requested → running → done | failed | expired, requestedAt, progress, stamp }.
+  // The desktop app's page (open and signed in) answers: it runs the full hunt, syncs the run up, marks it done.
+  const waitFor = (test, ms) => new Promise((resolve) => {
+    const t0 = Date.now();
+    const tick = () => { const v = test(); if (v) return resolve(v); if (Date.now() - t0 >= ms) return resolve(null); setTimeout(tick, 400); };
+    tick();
+  });
+  async function askDesktop(push) {
+    if (!desktopAckMs) return null;
+    const id = `${stampOf(now())}-${Math.random().toString(36).slice(2, 6)}`;
+    await setHunt(id, { status: 'requested', requestedAt: iso() });
+    push({ type: 'progress', stage: 'desktop', message: "Asking Alex's PC for the full search (company boards and Adzuna)…" });
+    const doc = () => M.hunts.get(id);
+    const answered = await waitFor(() => { const d = doc(); return d && d.status !== 'requested' ? d : null; }, desktopAckMs);
+    if (!answered || !['running', 'done'].includes(answered.status)) {
+      await setHunt(id, { status: 'expired' });
+      push({ type: 'progress', stage: 'desktop', message: "Alex's PC didn't answer, so this device reads the company boards itself." });
+      return null;
+    }
+    let last = '';
+    const end = await waitFor(() => {
+      const d = doc();
+      const p = d?.progress;
+      if (p && JSON.stringify(p) !== last) { last = JSON.stringify(p); push({ type: 'progress', stage: p.stage, message: p.message, ...(p.total ? { done: p.done, total: p.total } : {}), via: 'desktop' }); }
+      return d && ['done', 'failed'].includes(d.status) ? d : null;
+    }, desktopRunMs);
+    if (!end || end.status !== 'done' || !end.stamp) {
+      push({ type: 'progress', stage: 'desktop', message: `Alex's PC ${end?.status === 'failed' ? `stopped (${end.message || 'error'})` : "didn't finish in time"}, so this device reads the company boards itself.` });
+      return null;
+    }
+    const arrived = await waitFor(() => (M.runs.has(end.stamp) ? M.runs.get(end.stamp) : null), 60000);
+    if (!arrived) return null;
+    return { ...unpack(arrived.v), via: 'desktop' };
+  }
+  async function setHunt(id, fields) {
+    const data = { ...fields, ...touch() };
+    await db.set(`hunts/${docId(id)}`, data, { merge: true });
+    M.hunts.set(id, { ...(M.hunts.get(id) || {}), ...data });
+  }
+  // Requests the desktop should answer: asked for in the last 10 minutes, nobody on them yet.
+  const openHuntRequests = () => [...M.hunts.entries()].filter(([, d]) => d.status === 'requested' && now().getTime() - Date.parse(d.requestedAt) < 10 * 60e3).map(([id]) => id);
+
   // The roles first, the header last: a run whose header exists is complete.
   async function saveRun(header, jobs, by = device) {
     const ops = jobs.map((j) => ({ path: `runs/${docId(header.stamp)}/jobs/${docId(j.id)}`, data: { v: pack(j), id: j.id, score: j.score, tier: j.tier } }));
@@ -509,7 +557,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   }
 
   return {
-    M, start, stop, call, routes, huntEvents, startHunt, syncDesktop, saveRun, remoteView,
+    M, start, stop, call, routes, huntEvents, startHunt, syncDesktop, saveRun, remoteView, setHunt, openHuntRequests,
     versionMeta, mainDoc, search, latestStamp, headers, loaded: () => loaded.size === COLLECTIONS.length,
   };
 }

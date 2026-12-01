@@ -205,7 +205,10 @@ async function afterAuth(u, makeDb, defaults) {
     const c = makeCloud({
       db: makeDb(), device, getJSON: makeGetJSON({ headers: { Accept: 'application/json' }, perHost: 4 }),
       neutralDefaults: defaults.search, neutralCompanies: defaults.companies,
-      onChange: (col, info) => { if (!info?.local && cloud === c) { if (DOOR === 'desktop') scheduleSync(1500); else refreshSoon(); } },
+      onChange: (col, info) => {
+        if (DOOR === 'desktop' && col === 'hunts' && cloud === c) answerHuntRequests();
+        if (!info?.local && cloud === c) { if (DOOR === 'desktop') scheduleSync(1500); else refreshSoon(); }
+      },
     });
     try { await c.start(); }
     catch (e) {
@@ -219,7 +222,7 @@ async function afterAuth(u, makeDb, defaults) {
     cloud = c;
     state.cloud = 'on'; drawAccount();
     if (DOOR === 'web') { ungate(); readyResolve(); window.APP?.refresh(); }
-    else scheduleSync(300);
+    else { scheduleSync(300); answerHuntRequests(); }
 }
 // Local preview only (scripts/serve-web.mjs --fake): an in-memory cloud seeded from this PC, a pretend account.
 async function startFake() {
@@ -328,6 +331,50 @@ async function syncNow() {
   if (again) { again = false; scheduleSync(500); }
 }
 setInterval(() => scheduleSync(0), 60000);
+// A sync that the caller can wait for (the full search asked for from another device needs it before and after).
+async function syncAndWait() {
+  while (syncing) await new Promise((r) => setTimeout(r, 300));
+  clearTimeout(syncTimer);
+  await syncNow();
+}
+
+// ---------- full search asked for from her phone or another browser ----------
+// The web app leaves a request in hunts/{id}; this page (the desktop app, signed in) runs the full hunt with
+// Adzuna on this PC, passes the progress on, syncs the new run up and marks the request done.
+const answering = new Set();
+function answerHuntRequests() {
+  if (DOOR !== 'desktop' || !cloud) return;
+  for (const id of cloud.openHuntRequests()) {
+    if (answering.has(id)) continue;
+    answering.add(id);
+    runRequestedHunt(id).catch((e) => cloud.setHunt(id, { status: 'failed', message: String(e.message || e) }).catch(() => {}));
+  }
+}
+async function runRequestedHunt(id) {
+  await cloud.setHunt(id, { status: 'running', startedAt: new Date().toISOString(), progress: { stage: 'desktop', message: "Alex's PC is starting the full search…", done: null, total: null } });
+  note('Her phone asked for a full search; running it here 🌸');
+  await syncAndWait(); // her latest settings first
+  await localApi('/api/hunt', {});
+  const e = await new Promise((resolve, reject) => {
+    let last = 0;
+    const es = new EventSource('/api/hunt/events');
+    es.onmessage = (m) => {
+      const ev = JSON.parse(m.data);
+      if (ev.type === 'progress' && ev.stage !== 'done' && Date.now() - last > 2000) {
+        last = Date.now();
+        cloud.setHunt(id, { progress: { stage: ev.stage, message: ev.message || '', done: ev.done ?? null, total: ev.total ?? null } }).catch(() => {});
+      }
+      if (ev.type === 'finished') { es.close(); resolve(ev); }
+      if (ev.type === 'failed') { es.close(); reject(new Error(ev.message)); }
+      if (ev.type === 'idle') { es.close(); reject(new Error("the hunt didn't start")); }
+    };
+    es.onerror = () => { es.close(); reject(new Error('lost the connection to the local app')); };
+  });
+  await cloud.setHunt(id, { progress: { stage: 'report', message: 'Sending the list to the cloud…', done: null, total: null } });
+  await syncAndWait(); // the new run goes up before the request says done
+  await cloud.setHunt(id, { status: 'done', stamp: e.stamp, kept: e.kept, finishedAt: new Date().toISOString() });
+  refreshSoon();
+}
 window.addEventListener('focus', () => scheduleSync(200));
 
 // Redraw the screen after changes from another device, unless she's typing.

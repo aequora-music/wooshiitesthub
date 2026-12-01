@@ -111,7 +111,7 @@ async function home() {
         <div class="toggles">${areaToggle('la', 'Los Angeles')}${areaToggle('oc', 'Orange County')}${areaToggle('remote', 'Remote (US)')}</div></div>
     </div>
     <div class="hero go-wrap"><button class="big-btn" id="go">✨ Find my jobs</button>
-      <div class="hint">${st.web ? `Reads ${st.boards} company job boards from this ${matchMedia('(pointer: coarse)').matches ? 'phone (Wi-Fi recommended)' : 'browser'}, about a minute. Adzuna roles come from runs on Alex's PC.` : `Reads ${st.boards} job boards${st.adzuna ? ' and Adzuna' : ''}; about a minute.`} It never applies or contacts anyone.</div></div>
+      <div class="hint">${st.web ? `Asks Alex's PC for the full search (company boards and Adzuna, about a minute). If the PC doesn't answer within 25 seconds, this ${matchMedia('(pointer: coarse)').matches ? 'phone reads the company boards itself (Wi-Fi recommended)' : 'browser reads the company boards itself'}.` :`Reads ${st.boards} job boards${st.adzuna ? ' and Adzuna' : ''}; about a minute.`} It never applies or contacts anyone.</div></div>
     ${st.web && !st.synced?.resume ? '<div class="note" style="margin-top:12px">Your resume and settings arrive the first time the job finder on Alex\'s PC syncs. Until then, runs here use plain default settings.</div>' : ''}
     <div id="progress" class="progress"></div>
     <div id="lastrun">${lastRunCard(st.last)}</div>`;
@@ -126,7 +126,8 @@ async function startHunt() {
   catch (e) { btn.disabled = false; toast(e.message + (e.data?.errors ? `: ${e.data.errors[0].path} ${e.data.errors[0].message}` : ''), true); }
 }
 const STEP_LABEL = {
-  boards: (e) => `Reading ${e.total ?? ''} job boards`, adzuna: () => 'Asking Adzuna', usajobs: (e, h) => (h.usajobs ? 'Asking USAJobs' : 'USAJobs (no key yet, skipped)'),
+  desktop: (e) => e.message,
+  boards: (e) => `Reading ${e.total ?? ''} job boards${e.via === 'desktop' ? " on Alex's PC" : ''}`, adzuna: () => 'Asking Adzuna', usajobs: (e, h) => (h.usajobs ? 'Asking USAJobs' : 'USAJobs (no key yet, skipped)'),
   fold: () => 'Folding duplicates', filter: () => 'Filtering', rank: () => 'Ranking', prep: () => 'Getting prep ready', report: () => 'Writing your list',
   tracker: () => 'Updating your tracker', growth: () => 'Looking for new employers',
 };
