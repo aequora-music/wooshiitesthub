@@ -147,7 +147,7 @@ export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, first
     snippetLine(kept, tiers),
     `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, San Diego ${count(kept, (j) => j.a.loc === 'sd')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,
     firstRun ? 'First run, so every role counts as new.' : `New since the last run: ${count(kept, (j) => j.isNew)} kept roles.`,
-    queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json); snippet-only roles get short packets written by code.` : 'No prep queued.',
+    queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json). Snippet-only roles get no packet until the full posting is pasted.` : 'No prep queued.',
   ].filter(Boolean);
   return { tiers, dropCounts, summary, adzunaUsed: kept.some((j) => j.source === 'adzuna'), himalayasUsed: kept.some((j) => j.source === 'himalayas') };
 }

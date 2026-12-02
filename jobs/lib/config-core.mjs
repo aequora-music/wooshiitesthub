@@ -120,6 +120,8 @@ export function validateSearch(c) {
   });
 
   numMap('tiers', c.tiers, ['applyTodayMinScore', 'applyTodayMaxAgeHours', 'strongMinScore', 'stretchMinScore'], 0, 10000);
+  // Added Dec 2 (snippet roles, graded reaches); optional, so settings saved before then stay valid.
+  for (const k of ['checkMinScore', 'stretchReachMin']) if (isObj(c.tiers) && c.tiers[k] != null) num(`tiers.${k}`, c.tiers[k], 0, 10000);
   if (isObj(c.tiers) && c.tiers.strongMinScore > c.tiers.applyTodayMinScore) err('tiers.strongMinScore', 'must not be above the "apply today" score');
 
   if (!isObj(c.adzuna)) err('adzuna', 'is missing');

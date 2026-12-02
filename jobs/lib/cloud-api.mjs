@@ -378,7 +378,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
         job: { ...job, text: j.text || '' }, packet, auto, legacy: false, people: peopleLinks(j.company, M.resume.has('main') ? fromDoc(mainDoc()) : null),
         resume: { folder, versions: versionsIn(folder), draft: !!folder && !!M.tailor.get(folder)?.draft },
         highlight: cfg.skills.map((s) => ({ key: s.key, pattern: s.pattern, flags: s.caseSensitive ? 'g' : 'gi', has: s.has })),
-        settings: { payFloorAnnual: cfg.payFloorAnnual, contractMinHourly: cfg.contractMinHourly, penalties: cfg.penalties, bonuses: cfg.bonuses, skillsPointsMax: cfg.skillsPointsMax, payFullScoreAnnual: cfg.payFullScoreAnnual, maxAgeDays: cfg.maxAgeDays, tiers: cfg.tiers, gapPenaltyEach: cfg.gapPenaltyEach, gapPenaltyMax: cfg.gapPenaltyMax },
+        settings: { payFloorAnnual: cfg.payFloorAnnual, contractMinHourly: cfg.contractMinHourly, penalties: cfg.penalties, bonuses: cfg.bonuses, skillsPointsMax: cfg.skillsPointsMax, payFullScoreAnnual: cfg.payFullScoreAnnual, maxAgeDays: cfg.maxAgeDays, tiers: cfg.tiers, gapPenaltyEach: cfg.gapPenaltyEach, gapPenaltyMax: cfg.gapPenaltyMax, locationPoints: cfg.locationPoints, yearsPoints: cfg.yearsPoints, freshness: cfg.freshness },
       };
     },
     'POST /api/tracker': async ({ body }) => {

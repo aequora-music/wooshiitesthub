@@ -89,6 +89,11 @@ export function requirementsText(text) {
   return { text: lines.slice(start, end).join('\n'), found: true };
 }
 
+// Points each reach costs when settings don't say (settings saved before Dec 2 lack these keys).
+export const REACH = { senior: 4, yearsFive: 4, phdPreferred: 4, mastersRequired: 8, modelingScience: 8, clearance: 10 };
+// Reaches adding up to this many points put a role in the Stretch section (tiers.stretchReachMin).
+export const REACH_STRETCH_MIN = 8;
+
 export function makeAnalyzer(cfg) {
   const re = (p, f = 'i') => new RegExp(p, f);
   // Switched-off title groups and title-out reasons (disabled: true) are skipped.
@@ -109,6 +114,7 @@ export function makeAnalyzer(cfg) {
   const loc = makeLocator(cfg.places);
   // Years limits (defaults match the original hardcoded rules: drop 6+, stretch 4-5, senior titles up to 4).
   const Y = { dropFrom: 6, stretchFrom: 4, seniorMax: 4, ...(cfg.yearsLimits || {}) };
+  const pen = (key) => cfg.penalties?.[key] ?? REACH[key] ?? 0;
   const AREA = { la: 'la', 'la-remote': 'la', sd: 'sd', oc: 'oc', 'remote-us': 'remote', 'remote-unclear': 'remote' };
   const AREA_OFF = { la: 'LA switched off', sd: 'San Diego switched off', oc: 'Orange County switched off', remote: 'remote switched off' };
 
@@ -167,23 +173,34 @@ export function makeAnalyzer(cfg) {
     if (tags.includes('contract') && cfg.contractRoles === 'drop') drop.push('contract role');
     if (tags.includes('contract') && pay?.period === 'hour' && pay.max < cfg.contractMinHourly) drop.push(`contract under $${cfg.contractMinHourly}/h`);
 
+    // Reaches are graded (Alex, Dec 2: "senior" alone sank good matches). Each one costs its own points
+    // (penalties.<key>, defaults in REACH); only a large total moves a role to the Stretch section.
+    // The "stretch: …" tag texts stay as they were: the screens and Grow read them.
+    a.reach = [];
+    const reach = (tag, label, key) => { tags.push(tag); a.reach.push({ label, points: pen(key) }); };
     const yrs = parseYears(text);
     a.years = yrs.min;
     a.yearsPreferred = yrs.preferred;
     a.senior = senior.test(title);
     if (yrs.min != null && yrs.min >= Y.dropFrom) drop.push(`asks ${yrs.min}+ years`);
-    else if (a.senior) {
-      if (yrs.min == null && cfg.seniorUnknownYears === 'drop' && !a.snippet) drop.push('senior or lead title, years not stated');
-      else if (yrs.min == null) tags.push('stretch: senior or lead title, years unknown');
-      else if (yrs.min != null && yrs.min > Y.seniorMax) drop.push(`senior or lead title asking ${yrs.min}+ years`);
-      else tags.push('stretch: senior or lead title');
-    } else if (yrs.min != null && yrs.min >= Y.stretchFrom) tags.push(`stretch: asks ${yrs.min}+ years`);
+    else {
+      if (a.senior) {
+        if (yrs.min == null && cfg.seniorUnknownYears === 'drop' && !a.snippet) drop.push('senior or lead title, years not stated');
+        else if (yrs.min != null && yrs.min > Y.seniorMax) drop.push(`senior or lead title asking ${yrs.min}+ years`);
+        else reach(yrs.min == null ? 'stretch: senior or lead title, years unknown' : 'stretch: senior or lead title', 'senior or lead title', 'senior');
+      }
+      if (yrs.min != null && yrs.min >= Y.stretchFrom) {
+        // 4 years: the years points already drop from +10 to +2. 5 years: a reach of its own on top.
+        if (yrs.min > Y.stretchFrom) reach(`stretch: asks ${yrs.min}+ years`, `asks ${yrs.min}+ years`, 'yearsFive');
+        else tags.push(`stretch: asks ${yrs.min}+ years`);
+      }
+    }
 
     a.phd = parsePhD(text);
     if (a.phd === 'required' && phdRole.test(title)) drop.push('PhD required');
-    if (a.phd === 'preferred' && phdRole.test(title)) tags.push('stretch: PhD preferred');
+    if (a.phd === 'preferred' && phdRole.test(title)) reach('stretch: PhD preferred', 'PhD preferred', 'phdPreferred');
     a.masters = parseMasters(text);
-    if (a.masters) tags.push("stretch: master's required");
+    if (a.masters) reach("stretch: master's required", "master's required", 'mastersRequired');
 
     const req = requirementsText(text);
     a.reqFound = req.found;
@@ -191,7 +208,8 @@ export function makeAnalyzer(cfg) {
     // Modeling-heavy: several distinct ML / experimentation methods in the requirements.
     a.modeling = modelingTerms.filter((m) => m.test(req.found ? req.text : text)).length;
     a.modelingHeavy = a.modeling >= cfg.modelingHeavyMin;
-    if (a.modelingHeavy && phdRole.test(title)) tags.push('stretch: modeling-heavy science role');
+    a.modelingScience = a.modelingHeavy && phdRole.test(title);
+    if (a.modelingScience) reach('stretch: modeling-heavy science role', 'modeling-heavy science role', 'modelingScience');
     else if (a.modelingHeavy) tags.push('modeling-heavy');
     a.noCoreTool = !a.snippet && !a.skills.matched.some((k) => ['SQL', 'Tableau', 'Power BI', 'BigQuery', 'Python', 'R'].includes(k));
     if (a.noCoreTool) tags.push('no SQL, BI tool or Python named');
@@ -204,7 +222,7 @@ export function makeAnalyzer(cfg) {
         else drop.push('business or ops analyst without SQL plus BI');
       }
     }
-    if (clearance && clearance.test(both)) tags.push('stretch: security clearance required');
+    if (clearance && clearance.test(both)) reach('stretch: security clearance required', 'security clearance required', 'clearance');
     for (const o of descOuts) if (o.re.test(text)) drop.push(o.reason);
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
@@ -217,7 +235,8 @@ export function makeAnalyzer(cfg) {
     if (pay?.predicted) tags.push('pay is Adzuna estimate');
     if (!pay && (a.loc === 'la' || a.loc === 'la-remote' || a.loc === 'sd' || a.loc === 'oc')) tags.push('no pay range listed');
 
-    a.stretch = tags.some((t) => t.startsWith('stretch'));
+    a.reachPoints = a.reach.reduce((t, r) => t + r.points, 0);
+    a.stretch = a.reach.length > 0 && a.reachPoints >= (cfg.tiers.stretchReachMin ?? REACH_STRETCH_MIN);
     a.score = score(job, a);
     // A snippet (Adzuna's first 500 characters, mostly "About us") can't show the requirements, so the
     // score rests on title, pay, place and freshness. Say which fit checks couldn't run.
@@ -257,17 +276,18 @@ export function makeAnalyzer(cfg) {
     const fr = cfg.freshness.find((f) => a.ageHours <= f.maxHours);
     if (fr) add(`fresh: ${fr.label} (${a.ageBasis})`, fr.points);
     // "Not stated" earns points only when the whole posting was read; on a snippet the years are unseen.
-    if (a.years == null) { if (!a.snippet) add('years: not stated', cfg.yearsPoints.unknown); }
+    // A senior title that states no years likely wants more than she has: no points either way.
+    if (a.years == null) { if (!a.snippet && !a.senior) add('years: not stated', cfg.yearsPoints.unknown); }
     else if (a.years < Y.stretchFrom) add(`years: asks ${a.years}+`, cfg.yearsPoints.le3);
     else if (a.years < Y.dropFrom) add(`years: asks ${a.years}+ (stretch)`, cfg.yearsPoints.stretch);
 
     const pen = cfg.penalties;
-    if (a.stretch) add('stretch role', -pen.stretch);
+    for (const r of a.reach) add(`reach: ${r.label}`, -r.points);
     if (a.staffing) add('staffing agency', -pen.staffing);
     if (a.ghost) add('pipeline or evergreen wording', -pen.ghost);
     if (job.repost) add('repost of an older listing', -pen.repost);
     if (a.tags.includes('contract')) add('contract', -pen.contract);
-    if (a.modelingHeavy && !a.stretch) add(`modeling-heavy (${a.modeling} methods asked)`, -pen.modelingHeavy);
+    if (a.modelingHeavy && !a.modelingScience) add(`modeling-heavy (${a.modeling} methods asked)`, -pen.modelingHeavy);
     if (a.noCoreTool) add('no SQL, BI tool or Python named', -pen.noCoreTool);
     if (a.tags.some((t) => t.startsWith('estimated pay under'))) add('Adzuna pay estimate under the floor', -(pen.payEstimateUnderFloor || 0));
     if (a.tags.includes('no pay range listed')) add('no pay range (CA requires one)', -pen.noPayInCA);

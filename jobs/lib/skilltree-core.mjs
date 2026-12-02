@@ -122,7 +122,8 @@ export function runContext(jobs, cfg = {}) {
   return { groupMax, locMax, payByClass, overallPay: median(jobs.map((j) => payOf(j).mid)), payZero: cfg.payZeroScoreAnnual || MODEL.payZero };
 }
 
-const KNOCKOUT = /stretch: (master|phd|security clearance)/i;
+// Asks no skill fixes: a master's required, a security clearance. ("PhD preferred" is a mild reach since Dec 2, not a knockout.)
+const KNOCKOUT = /stretch: (master|security clearance)/i;
 export function niceness(job, ctx, lensKey = 'balanced', model = MODEL) {
   const lens = model.lenses[lensKey] || model.lenses.balanced;
   let pay = payOf(job);

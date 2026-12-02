@@ -21,6 +21,9 @@ const TIER_NAME = { apply: 'Apply today', strong: 'Strong', check: 'Read the pos
 // Only part of the posting was read (Adzuna's 500-character snippet): fit unverified until she pastes the full text.
 // Runs made before Dec 2 have no `evidence` field; their Adzuna roles carry `snippet`.
 const isSnippet = (j) => (j.evidence ? j.evidence === 'snippet' : !!j.snippet);
+// Reaches are graded (Dec 2): a "stretch: …" tag can sit on a role in Apply today or Strong, so it reads "reach: …".
+// The stored tag keeps its text (the engine, tagHelp and Grow match on it).
+const tagText = (t) => String(t).replace(/^stretch: /, 'reach: ');
 
 const api = (path, body) => window.DATA.api(path, body);
 const WEB = () => window.DATA?.door === 'web';
@@ -201,7 +204,7 @@ function chipsFor(j, firstRun) {
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
     ...j.gaps.map((s) => `<span class="chip gap" title="asked for; not on your resume">gap: ${esc(s)}</span>`),
-    ...j.tags.map((s) => `<span class="chip${/staffing|pipeline|repost/.test(s) ? ' bad' : s.startsWith('stretch') ? ' lav' : ''}">${esc(s)}</span>`),
+    ...j.tags.map((s) => `<span class="chip${/staffing|pipeline|repost/.test(s) ? ' bad' : s.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(s))}</span>`),
   ].join('');
 }
 function metaFor(j) {
@@ -280,7 +283,7 @@ function renderList() {
   list.sort(by[f.sort] || by.score);
   const SECTIONS = [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
     ['check', 'Read the posting first', 'only a snippet was read, so these are ranked by title, pay, place and freshness; paste the full posting to score one properly'],
-    ['stretch', 'Stretch', 'a reach: senior title, 4–5 years, a degree ask or similar'], ['more', 'More', 'kept by the filters, lower score']];
+    ['stretch', 'Stretch', 'a big reach: a degree or clearance you don\'t have, modeling-heavy science, or senior plus 5 years'], ['more', 'More', 'kept by the filters, lower score']];
   let html = (gp ? gapSummary(gp, f, run) : '') + (run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '');
   for (const [key, name, sub] of SECTIONS) {
     if (key === 'new' && run.firstRun) continue;
@@ -432,8 +435,9 @@ function partHelp(p, s) {
     const lp = s.locationPoints || {};
     return `Points by place: LA ${lp.la ?? 0}, San Diego ${lp.sd ?? 0}, LA or remote ${lp['la-remote'] ?? 0}, Orange County ${lp.oc ?? 0}, remote (US) ${lp['remote-us'] ?? 0}.`;
   }
-  if (L.startsWith('fresh:')) return 'Newer postings score higher: the first review batch closes in about 9 days.';
-  if (L.startsWith('years:')) return 'How many years of experience the posting asks for.';
+  if (L.startsWith('fresh:')) return `Newer postings score higher: the first review batch closes in about 9 days.${(s.freshness || []).length ? ` ${s.freshness.map((f) => `${f.label} +${f.points}`).join(', ')}.` : ''}`;
+  if (L.startsWith('years:')) { const y = s.yearsPoints; return `How many years of experience the posting asks for.${y ? ` Up to 3: +${y.le3}. Not stated: +${y.unknown}. 4 or 5: +${y.stretch}.` : ''}`; }
+  if (L.startsWith('reach:')) return `A reach costs points instead of sinking the role. Only big reaches, adding up to ${s.tiers?.stretchReachMin ?? 8}+ points (a degree or clearance you don't have, modeling-heavy science, or senior plus 5 years), put a role in Stretch.`;
   if (L.startsWith('fit unverified')) return 'Only a snippet was read, so these checks could not run and add nothing. Paste the full posting to run them.';
   if (L === 'stretch role') return 'A reach (see the stretch tag below).';
   if (L.startsWith('staffing')) return 'Posted by a staffing agency, not the employer.';
@@ -450,18 +454,20 @@ function partHelp(p, s) {
 }
 function tagHelp(t, s) {
   const k = F.k(s.payFloorAnnual);
+  // " (−4)" from her settings; nothing when the key is missing or 0 (settings saved before Dec 2's graded reaches).
+  const pen = (key, extra = '') => (s.penalties?.[key] ? ` (−${s.penalties[key]}${extra})` : '');
   const M = [
     [/^contract$/, `Contract or temporary role (−${s.penalties.contract}). Contract roles need at least $${s.contractMinHourly}/h.`],
     [/^remote, US eligibility/, "Remote, but the posting doesn't say US residents are eligible. Check before applying."],
     [/^snippet only/, 'Adzuna shares only 500 characters; open the posting for the full text.'],
     [/^estimated pay under/, `Adzuna estimates the pay under ${k}; the employer may pay more.`],
-    [/^stretch: senior or lead title, years unknown/, "A senior or lead title that doesn't say how many years it wants."],
-    [/^stretch: senior or lead title/, 'A senior or lead title that asks 4 years or fewer.'],
-    [/^stretch: asks/, 'Asks 4–5 years of experience: a reach, still worth a look.'],
-    [/^stretch: PhD preferred/, 'Prefers a PhD (not required).'],
-    [/^stretch: master/, "Requires a master's degree."],
-    [/^stretch: modeling-heavy/, 'A science role asking for several modeling methods.'],
-    [/^stretch: security clearance/, 'Asks for a security clearance.'],
+    [/^stretch: senior or lead title, years unknown/, `A senior or lead title that doesn't say how many years it wants${pen('senior')}.`],
+    [/^stretch: senior or lead title/, `A senior or lead title${pen('senior')}. The years it asks are scored on their own line.`],
+    [/^stretch: asks/, `Asks 4–5 years of experience: a reach, still worth a look${pen('yearsFive', ' for 5 years')}.`],
+    [/^stretch: PhD preferred/, `Prefers a PhD, not required${pen('phdPreferred')}.`],
+    [/^stretch: master/, `Requires a master's degree${pen('mastersRequired')}.`],
+    [/^stretch: modeling-heavy/, `A science role asking for several modeling methods${pen('modelingScience')}.`],
+    [/^stretch: security clearance/, `Asks for a security clearance${pen('clearance')}.`],
     [/^modeling-heavy/, `Asks for several machine-learning or experimentation methods (−${s.penalties.modelingHeavy}).`],
     [/^no SQL, BI tool/, `Names no SQL, BI tool or Python (−${s.penalties.noCoreTool}); may not be a hands-on data role.`],
     [/^check: SQL and BI/, "From a short snippet: the title looks right but SQL and BI tools aren't confirmed."],
@@ -479,7 +485,7 @@ function whyTab(r) {
   const sum = Math.round(j.parts.reduce((t, p) => t + p.points, 0) * 10) / 10;
   const arith = j.parts.map((p, i) => `${p.points < 0 ? '−' : i ? '+' : ''}${Math.abs(p.points)}`).join(' ');
   const t = s.tiers;
-  const tierWhy = { apply: `score ${t.applyTodayMinScore}+ and posted within ${Math.round(t.applyTodayMaxAgeHours / 24)} days`, strong: `score ${t.strongMinScore}+`, check: `only a snippet was read and the score is ${t.checkMinScore ?? t.stretchMinScore}+; a snippet role can't be Apply today or Strong until the full posting is read`, stretch: `a stretch tag and score ${t.stretchMinScore}+`, more: 'kept by the filters with a lower score' }[j.tier];
+  const tierWhy = { apply: `score ${t.applyTodayMinScore}+ and posted within ${Math.round(t.applyTodayMaxAgeHours / 24)} days`, strong: `score ${t.strongMinScore}+`, check: `only a snippet was read and the score is ${t.checkMinScore ?? t.stretchMinScore}+; a snippet role can't be Apply today or Strong until the full posting is read`, stretch: t.stretchReachMin != null ? `reaches adding up to ${t.stretchReachMin}+ points and a score of ${t.stretchMinScore}+: a degree or clearance you don't have, modeling-heavy science, or senior plus 5 years` : `a stretch tag and score ${t.stretchMinScore}+`, more: 'kept by the filters with a lower score' }[j.tier];
   return `<div class="card"><h3>💡 How ${j.score} adds up</h3><table class="parts">
     ${j.parts.map((p) => `<tr><td><b>${esc(p.label)}</b><div class="why">${esc(partHelp(p, s))}</div></td><td class="pts ${p.points > 0 ? 'plus' : p.points < 0 ? 'minus' : ''}">${p.points > 0 ? '+' : p.points < 0 ? '−' : ''}${Math.abs(p.points)}</td></tr>`).join('')}
     <tr class="total"><td>Total: ${arith} = ${sum}, rounded to ${j.score}</td><td class="pts">${j.score}</td></tr></table>
@@ -489,7 +495,7 @@ function whyTab(r) {
       ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
       <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
       ${isSnippet(j) ? `<p><b>Not checked</b> (only a snippet was read):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(x)}</span><span>${esc(tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
+    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(x))}</span><span>${esc(tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
 }
 
 // Tiny Markdown: headings, bold, italics, links, lists, tables, quotes.
@@ -628,7 +634,7 @@ function chipList(path, placeholder) {
   return `<div class="chips">${list.map((c, i) => `<span class="chip">${esc(c)}<button data-remove="${path}" data-i="${i}" title="Remove ${esc(c)}">×</button></span>`).join('')}</div>
     <input class="text" data-add="${path}" placeholder="${esc(placeholder)} (press Enter)" style="margin-top:8px;max-width:340px">`;
 }
-const PEN_LABEL = { stretch: 'Stretch role', staffing: 'Staffing agency', ghost: '"Talent pool" wording', repost: 'Repost', noPayInCA: 'No pay range (CA)', contract: 'Contract role', remoteUnclear: 'Remote, US eligibility unclear', modelingHeavy: 'Modeling-heavy analyst role', noCoreTool: 'No SQL, BI tool or Python named', payEstimateUnderFloor: 'Adzuna pay estimate under the floor', clearance: 'Security clearance' };
+const PEN_LABEL = { stretch: 'Stretch role (old rule)', senior: 'Senior or lead title', yearsFive: 'Asks 5 years', mastersRequired: "Master's required", phdPreferred: 'PhD preferred', modelingScience: 'Modeling-heavy science role', staffing: 'Staffing agency', ghost: '"Talent pool" wording', repost: 'Repost', noPayInCA: 'No pay range (CA)', contract: 'Contract role', remoteUnclear: 'Remote, US eligibility unclear', modelingHeavy: 'Modeling-heavy analyst role', noCoreTool: 'No SQL, BI tool or Python named', payEstimateUnderFloor: 'Adzuna pay estimate under the floor', clearance: 'Security clearance' };
 async function prefs() {
   await loadSettings();
   const d = S.draft;
@@ -692,7 +698,8 @@ async function prefs() {
 
     <div class="card"><h3>🎯 Sections and prep</h3><div class="grid2">
       ${numField('"Apply today": lowest score', 'tiers.applyTodayMinScore', '', 0, 200)}${numField('"Apply today": newest within (hours)', 'tiers.applyTodayMaxAgeHours', '', 1, 10000)}
-      ${numField('"Strong": lowest score', 'tiers.strongMinScore', '', 0, 200)}${numField('"Stretch": lowest score', 'tiers.stretchMinScore', '', 0, 200)}</div>
+      ${numField('"Strong": lowest score', 'tiers.strongMinScore', '', 0, 200)}${numField('"Stretch": lowest score', 'tiers.stretchMinScore', '', 0, 200)}
+      ${numField('"Stretch": reaches adding up to at least (points)', 'tiers.stretchReachMin', '', 0, 100)}${numField('"Read the posting first": lowest score', 'tiers.checkMinScore', '', 0, 200)}</div>
       ${rangeField('Prep packets queued per run', 'topN', 0, 30, 1, 'n', 'The best roles without a packet get queued for Claude after each run.')}
     </div>
 

@@ -9,11 +9,11 @@
  "freshHours": 48,
  "topN": 12,
  "concurrency": 4,
- "seniorUnknownYears": "drop",
+ "seniorUnknownYears": "keep",
  "yearsLimits": {
   "dropFrom": 6,
   "stretchFrom": 4,
-  "seniorMax": 4
+  "seniorMax": 5
  },
  "titleGroups": [
   {
@@ -382,7 +382,6 @@
   "xgboost|\\bgbm\\b|gradient boost|random forest|recommend"
  ],
  "penalties": {
-  "stretch": 8,
   "staffing": 10,
   "ghost": 6,
   "repost": 4,
@@ -392,7 +391,12 @@
   "modelingHeavy": 6,
   "noCoreTool": 10,
   "payEstimateUnderFloor": 4,
-  "clearance": 0
+  "clearance": 10,
+  "senior": 4,
+  "yearsFive": 4,
+  "phdPreferred": 4,
+  "mastersRequired": 8,
+  "modelingScience": 8
  },
  "bonuses": {
   "preferredIndustry": 5,
@@ -639,7 +643,9 @@
   "applyTodayMaxAgeHours": 168,
   "strongMinScore": 45,
   "stretchMinScore": 35,
-  "listMinScore": 25
+  "listMinScore": 25,
+  "stretchReachMin": 8,
+  "checkMinScore": 35
  },
  "adzuna": {
   "param": "title_only",
