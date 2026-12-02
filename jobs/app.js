@@ -17,7 +17,10 @@ const F = {
 const STATUSES = ['new', 'interested', 'applied', 'interview', 'offer', 'skip'];
 const STATUS_ICON = { new: '🆕', interested: '💗', applied: '📨', interview: '🗣️', offer: '🎉', skip: '🙈' };
 const DONE = ['applied', 'interview', 'offer'];
-const TIER_NAME = { apply: 'Apply today', strong: 'Strong', stretch: 'Stretch', more: 'More' };
+const TIER_NAME = { apply: 'Apply today', strong: 'Strong', check: 'Read the posting first', stretch: 'Stretch', more: 'More' };
+// Only part of the posting was read (Adzuna's 500-character snippet): fit unverified until she pastes the full text.
+// Runs made before Dec 2 have no `evidence` field; their Adzuna roles carry `snippet`.
+const isSnippet = (j) => (j.evidence ? j.evidence === 'snippet' : !!j.snippet);
 
 const api = (path, body) => window.DATA.api(path, body);
 const WEB = () => window.DATA?.door === 'web';
@@ -108,7 +111,7 @@ function areaToggle(key, label) {
 }
 function countsHTML(tiers, kept) {
   const pill = (n, l) => `<div class="count-pill"><b>${n ?? 0}</b><span>${l}</span></div>`;
-  return `<div class="counts">${pill(tiers?.apply, 'Apply today')}${pill(tiers?.strong, 'Strong')}${pill(tiers?.stretch, 'Stretch')}${pill(tiers?.more, 'More')}${pill(kept, 'kept in all')}</div>`;
+  return `<div class="counts">${pill(tiers?.apply, 'Apply today')}${pill(tiers?.strong, 'Strong')}${tiers?.check != null ? pill(tiers.check, 'Read the posting first') : ''}${pill(tiers?.stretch, 'Stretch')}${pill(tiers?.more, 'More')}${pill(kept, 'kept in all')}</div>`;
 }
 const summaryHTML = (lines) => `<details class="how"><summary>How we got here (the arithmetic)</summary><ol>${(lines || []).map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
 function lastRunCard(last) {
@@ -193,6 +196,8 @@ function chipsFor(j, firstRun) {
     j.status !== 'new' ? `<span class="chip status">${STATUS_ICON[j.status] || ''} ${esc(j.status)}</span>` : '',
     j.manual ? `<span class="chip lav">➕ added by you${j.from ? ` · ${esc(j.from)}` : ''}</span>` : '',
     j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
+    isSnippet(j) ? '<span class="chip warn" title="Only a 500-character snippet was read: years, tools and gaps are unknown">📖 snippet only</span>' : '',
+    j.textFrom === 'pasted' && !j.manual ? '<span class="chip ok" title="Scored from the full posting you pasted">📋 full posting pasted</span>' : '',
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
     ...j.gaps.map((s) => `<span class="chip gap" title="asked for; not on your resume">gap: ${esc(s)}</span>`),
@@ -204,7 +209,7 @@ function metaFor(j) {
     <span>💰 ${j.pay ? `<b>${esc(j.pay)}</b>` : 'pay not listed'}</span><span>🕒 ${esc(j.ageBasis)} ${esc(j.ageText)} ago</span>${j.years != null ? `<span>🎓 asks ${j.years}+ yrs</span>` : ''}`;
 }
 // The score bubble; a role she added without posting text isn't scored.
-const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : `<div class="bubble">${j.score}<small>score</small></div>`);
+const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : `<div class="bubble">${j.score}<small>${isSnippet(j) ? 'unverified' : 'score'}</small></div>`);
 // "Added by you: 5 (LinkedIn 3, referral 2)" and the button that adds one.
 function addedLine(a) {
   const c = a?.counts;
@@ -274,11 +279,13 @@ function renderList() {
   };
   list.sort(by[f.sort] || by.score);
   const SECTIONS = [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
+    ['check', 'Read the posting first', 'only a snippet was read, so these are ranked by title, pay, place and freshness; paste the full posting to score one properly'],
     ['stretch', 'Stretch', 'a reach: senior title, 4–5 years, a degree ask or similar'], ['more', 'More', 'kept by the filters, lower score']];
   let html = (gp ? gapSummary(gp, f, run) : '') + (run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '');
   for (const [key, name, sub] of SECTIONS) {
     if (key === 'new' && run.firstRun) continue;
     const items = key === 'new' ? list.filter((j) => j.isNew && j.tier !== 'more') : list.filter((j) => j.tier === key);
+    if (key === 'check' && !items.length && run.tiers?.check == null) continue; // runs made before the section existed
     const body = items.length ? `<div class="cards">${items.map((j) => cardHTML(j, run, gp?.get(j.id))).join('')}</div>` : `<p class="empty">${key === 'new' ? 'Nothing new since the last run. 🌙' : 'None here right now.'}</p>`;
     const head = `<h2>${name} <small>${items.length} · ${sub}</small></h2>`;
     html += key === 'more' ? `<details class="more-sec"><summary>${head}</summary>${body}</details>` : head + body;
@@ -307,13 +314,58 @@ async function job(stamp, id, tab = 'posting') {
       <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span></div></div>
       ${bubble(j)}</div>
     ${j.manual ? `<div class="note" style="margin:10px 0">➕ You added this role${j.from ? ` (found on ${esc(j.from)})` : ''}. ${j.scored ? `Scored from ${j.textFrom === 'board' ? "the board's own posting" : 'the text you pasted'}.` : 'No posting text, so it isn\'t scored: Tracker and Tailor work; Posting, Why and Prep need the text.'}</div>` : ''}
+    ${pasteCard(j)}
     <nav class="seg">${tabs.map(([k, l]) => (off(k) ? `<span class="off" title="Needs the posting text">${l}</span>` : `<a href="${k === 'tailor' ? `#/tailor/${enc(stamp)}/${enc(id)}` : `#/job/${enc(stamp)}/${enc(id)}/${k}`}" class="${k === tab ? 'on' : ''}">${l}</a>`)).join('')}</nav>
     <div id="tab"></div>`;
   const Tab = { posting: postingTab, why: whyTab, prep: prepTab, tracker: trackerTab }[tab] || postingTab;
   $('#tab').innerHTML = (tab === 'prep' ? tailorCTA(stamp, r) : '') + Tab(r);
   if (tab === 'tracker') bindTracker(stamp, r);
   if (tab === 'prep') bindPrep(stamp, r);
+  bindPaste(stamp, j, tab);
   $('#tab').insertAdjacentHTML('afterend', peopleCard(j.company, r.people));
+}
+
+// "Paste the posting": a snippet role (Adzuna's 500 characters) is scored again from the full text she copies
+// from the employer's page. The text is kept by role (data/posting-text.json, or postings/{id} in the cloud),
+// so this run shows the new score and later runs score the role from it too.
+function pasteForm(label) {
+  return `<textarea id="paste-text" rows="7" placeholder="Paste the whole posting here: title, duties, requirements, pay…"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" id="paste-go">${label}</button><span class="small muted" id="paste-msg"></span></div>`;
+}
+function pasteCard(j) {
+  if (j.manual) return '';
+  if (isSnippet(j)) {
+    const un = j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps'];
+    return `<div class="card paste-card" id="paste"><h3>📖 Only a snippet was read</h3>
+      <p class="small" style="margin-top:0">Adzuna shares the first 500 characters of this posting, mostly the "About us" part. So <b>${esc(un.join(', '))}</b> ${un.length > 1 ? 'are' : 'is'} unknown, and the ${j.score} rests on title, pay, place and freshness.</p>
+      <ol class="small"><li><a href="${esc(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a> and copy all of its text (Ctrl+A, then Ctrl+C, works on most pages).</li>
+      <li>Paste it below and press <b>Score it</b>. Years, tools, gaps, Prep, Tailor and Grow then use the full posting.</li></ol>
+      ${pasteForm('Score it')}</div>`;
+  }
+  if (j.textFrom === 'pasted') {
+    return `<div class="note" style="margin:10px 0">📋 Scored from the full posting you pasted${j.pastedAt ? ` (${esc(when(j.pastedAt))})` : ''}.
+      <details class="paste-again"><summary>Paste it again</summary>${pasteForm('Score it again')}</details></div>`;
+  }
+  return '';
+}
+function bindPaste(stamp, j, tab) {
+  const go = $('#paste-go');
+  if (!go) return;
+  go.onclick = async () => {
+    const text = $('#paste-text').value;
+    go.disabled = true;
+    $('#paste-msg').textContent = 'Scoring…';
+    try {
+      const r = await api('/api/paste', { stamp, id: j.id, text });
+      S.jobData = null;
+      const was = `${j.score} (${TIER_NAME[j.tier] || j.tier})`, now = `${r.job.score} (${TIER_NAME[r.job.tier] || r.job.tier})`;
+      toast(`Scored from the full posting: ${was} → ${now}${r.job.leftOut?.length ? '. The finder would leave it out; see the tags.' : ''}`);
+      await job(stamp, j.id, tab);
+    } catch (e) {
+      go.disabled = false;
+      $('#paste-msg').textContent = `⚠️ ${e.data?.errors ? e.data.errors.map((x) => `${x.path === 'text' ? 'The text' : x.path} ${x.message}`).join('; ') : e.message}`;
+    }
+  };
 }
 
 // "People at <company>": LinkedIn searches she opens herself (links built by lib/people-core.mjs).
@@ -364,7 +416,7 @@ function postingTab(r) {
   const j = r.job;
   if (!j.text) return `<div class="note">This run was made before the app saved posting text. <a href="${esc(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a>, or press Find my jobs on Home for a fresh run.</div>`;
   const also = (j.alsoListed || []).length ? `<p class="small muted">Also listed ${j.alsoListed.length} more time${j.alsoListed.length > 1 ? 's' : ''}: ${j.alsoListed.map((a, i) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.source)} ${i + 1}</a>`).join(' · ')}</p>` : '';
-  return `${j.snippet ? '<div class="note" style="margin-bottom:12px">Adzuna shares only the first 500 characters of this posting. <b>Open the posting</b> for the full text.</div>' : ''}
+  return `${isSnippet(j) ? '<div class="note small" style="margin-bottom:12px">This is the 500-character snippet Adzuna shared, not the whole posting.</div>' : ''}
     <div class="row small" style="margin-bottom:10px"><mark class="ok">on your resume</mark><mark class="gap">asked for, not on your resume</mark><mark class="adj">via your degree</mark></div>
     <div class="card posting">${postingHTML(j.text, highlighter(r.highlight))}</div>${also}`;
 }
@@ -382,6 +434,7 @@ function partHelp(p, s) {
   }
   if (L.startsWith('fresh:')) return 'Newer postings score higher: the first review batch closes in about 9 days.';
   if (L.startsWith('years:')) return 'How many years of experience the posting asks for.';
+  if (L.startsWith('fit unverified')) return 'Only a snippet was read, so these checks could not run and add nothing. Paste the full posting to run them.';
   if (L === 'stretch role') return 'A reach (see the stretch tag below).';
   if (L.startsWith('staffing')) return 'Posted by a staffing agency, not the employer.';
   if (L.startsWith('pipeline')) return 'Wording like "talent pool" or "future opportunities": maybe not a live opening.';
@@ -426,15 +479,16 @@ function whyTab(r) {
   const sum = Math.round(j.parts.reduce((t, p) => t + p.points, 0) * 10) / 10;
   const arith = j.parts.map((p, i) => `${p.points < 0 ? '−' : i ? '+' : ''}${Math.abs(p.points)}`).join(' ');
   const t = s.tiers;
-  const tierWhy = { apply: `score ${t.applyTodayMinScore}+ and posted within ${Math.round(t.applyTodayMaxAgeHours / 24)} days`, strong: `score ${t.strongMinScore}+`, stretch: `a stretch tag and score ${t.stretchMinScore}+`, more: 'kept by the filters with a lower score' }[j.tier];
+  const tierWhy = { apply: `score ${t.applyTodayMinScore}+ and posted within ${Math.round(t.applyTodayMaxAgeHours / 24)} days`, strong: `score ${t.strongMinScore}+`, check: `only a snippet was read and the score is ${t.checkMinScore ?? t.stretchMinScore}+; a snippet role can't be Apply today or Strong until the full posting is read`, stretch: `a stretch tag and score ${t.stretchMinScore}+`, more: 'kept by the filters with a lower score' }[j.tier];
   return `<div class="card"><h3>💡 How ${j.score} adds up</h3><table class="parts">
-    ${j.parts.map((p) => `<tr><td><b>${esc(p.label)}</b><div class="why">${esc(partHelp(p, s))}</div></td><td class="pts ${p.points > 0 ? 'plus' : 'minus'}">${p.points > 0 ? '+' : '−'}${Math.abs(p.points)}</td></tr>`).join('')}
+    ${j.parts.map((p) => `<tr><td><b>${esc(p.label)}</b><div class="why">${esc(partHelp(p, s))}</div></td><td class="pts ${p.points > 0 ? 'plus' : p.points < 0 ? 'minus' : ''}">${p.points > 0 ? '+' : p.points < 0 ? '−' : ''}${Math.abs(p.points)}</td></tr>`).join('')}
     <tr class="total"><td>Total: ${arith} = ${sum}, rounded to ${j.score}</td><td class="pts">${j.score}</td></tr></table>
     <p class="muted small">Section: <b>${TIER_NAME[j.tier]}</b> (${tierWhy}).</p></div>
     <div class="card"><h3>🧰 Skills</h3>
       <p><b>On your resume and in the posting:</b></p><div class="chips">${j.matched.map((x) => `<span class="chip ok">${esc(x)}</span>`).join('') || '<span class="muted">none named</span>'}</div>
       ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
-      <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}</span>`).join('') || '<span class="muted">no tool gaps found 🎉</span>'}</div></div>
+      <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
+      ${isSnippet(j) ? `<p><b>Not checked</b> (only a snippet was read):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
     <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(x)}</span><span>${esc(tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
 }
 
@@ -797,7 +851,7 @@ async function runs() {
   const r = await api('/api/runs');
   view.innerHTML = `<div class="narrow"><h1>Past runs</h1><p class="muted">${WEB() ? 'Runs from Alex\'s PC (the latest 3) and from your browsers.' : 'Every run is kept.'} Open one to see its list as it was (with today's statuses from your tracker).</p>
     ${r.runs.map((x) => `<div class="card run-row"><div><b>${esc(when(x.runAt))}</b>${x.stamp === r.latest ? ' <span class="chip new">latest</span>' : ''}${x.dry ? ' <span class="chip">test run</span>' : ''}${x.where === 'web' ? ' <span class="chip">browser · boards only</span>' : ''}${x.app ? '' : ' <span class="chip">older format</span>'}
-      <div class="small muted">${x.kept} roles · apply today ${x.tiers?.apply ?? 0} · strong ${x.tiers?.strong ?? 0} · stretch ${x.tiers?.stretch ?? 0} · more ${x.tiers?.more ?? 0}</div></div>
+      <div class="small muted">${x.kept} roles · apply today ${x.tiers?.apply ?? 0} · strong ${x.tiers?.strong ?? 0}${x.tiers?.check != null ? ` · read first ${x.tiers.check}` : ''} · stretch ${x.tiers?.stretch ?? 0} · more ${x.tiers?.more ?? 0}</div></div>
       <a class="btn soft small" href="#/jobs/${enc(x.stamp)}">Open</a></div>`).join('') || '<div class="card empty">No runs yet.</div>'}</div>`;
 }
 

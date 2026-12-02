@@ -153,6 +153,7 @@ function heroHTML(M, plan) {
     <div class="g-ring">${ringSVG(n ? clear / n : 0, String(clear), `of ${n} roles`)}</div>
     <div class="g-stats">
       <div class="g-big">You meet every <b>required</b> tool on <b>${clear}</b> of ${n} roles.</div>
+      ${M.unverified?.length ? `<div class="small muted">📖 Not counted: <b>${M.unverified.length}</b> more role${M.unverified.length === 1 ? '' : 's'} read only from a 500-character snippet, so their tools are unknown. Paste the full posting on a role's page and it counts here.</div>` : ''}
       <div class="muted small">Odds kept across all roles, weighted by how nice each role is: <b>${pct(M.reach(), 1)}</b>.${plan.length ? ` The path below takes you to <b>${plan[plan.length - 1].clear}</b> clear roles in about ${hrs(H)} (${weeks(H)} at ${hpw()} h a week).` : ''}</div>
       <div class="counts"><div class="count-pill"><b>${built}</b><span>skills built</span></div><div class="count-pill"><b>${learned}</b><span>learned</span></div><div class="count-pill"><b>${gaps.length - built - learned}</b><span>still gaps</span></div><div class="count-pill"><b>${Object.keys(G.data.grow.done || {}).length}</b><span>steps done</span></div></div>
       <div class="small g-base"><b>Your base:</b> ${sk.filter((s) => s.has === true).map((s) => `<span class="chip ok">${esc(s.key)}</span>`).join(' ')} ${sk.filter((s) => s.has === 'adjacent').map((s) => `<span class="chip lav" title="from your degree">${esc(s.key)} (degree)</span>`).join(' ')}</div>
@@ -485,6 +486,7 @@ function gapPayoffs(run, chosen) {
   const gains = [...out.values()].map((p) => p.gain).sort((a, b) => a - b);
   const thr = gains.length >= 4 ? gains[Math.floor(gains.length * 0.75)] : Infinity;
   for (const p of out.values()) p.star = p.gain >= thr && p.gain > 0 && p.nice >= 0.55;
+  out.unverified = M.unverified?.length || 0;
   return out;
 }
 const SEV_SHORT = { R: 'required', P: 'preferred', A: 'optional', M: 'mentioned' };
@@ -497,5 +499,5 @@ function gapSummary(gp, f, run) {
   const list = [...gp.entries()].filter(([id]) => run.jobs.some((j) => j.id === id));
   const open = list.filter(([, p]) => p.clearsAll);
   const pays = open.map(([id]) => run.jobs.find((j) => j.id === id)?.payMax).filter(Boolean).sort((a, b) => a - b);
-  return `<div class="note g-sum">🧩 <b>${list.length}</b> role${list.length === 1 ? '' : 's'} ask for what you picked. Filling it to Built would fully open <b>${open.length}</b>${pays.length ? ` (median top pay ${kusd(pays[Math.floor((pays.length - 1) / 2)])}, ${pays.length} with pay)` : ''}. ⭐ marks the best payoff among the nicer roles. <a href="#/grow">Plan it in Grow →</a></div>`;
+  return `<div class="note g-sum">🧩 <b>${list.length}</b> role${list.length === 1 ? '' : 's'} ask for what you picked. Filling it to Built would fully open <b>${open.length}</b>${pays.length ? ` (median top pay ${kusd(pays[Math.floor((pays.length - 1) / 2)])}, ${pays.length} with pay)` : ''}. ⭐ marks the best payoff among the nicer roles.${gp.unverified ? ` ${gp.unverified} snippet-only role${gp.unverified === 1 ? ' is' : 's are'} left out: their tools are unknown.` : ''} <a href="#/grow">Plan it in Grow →</a></div>`;
 }

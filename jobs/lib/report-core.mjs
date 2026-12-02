@@ -25,6 +25,7 @@ export function cardData(j) {
     loc: j.a.loc, locLabel: LOC_LABEL[j.a.loc] || '', locText: j.locText, workplace: j.workplace, pay: j.payText, payMax: j.pay?.annualMax || 0,
     age: j.a.ageHours, ageText: ageText(j.a.ageHours), ageBasis: j.a.ageBasis, years: j.a.years, matched: j.a.skills.matched, adjacent: j.a.skills.adjacent,
     gaps: j.a.skills.gaps, tags: j.a.tags, url: j.url, apply: j.applyUrl, prep: j.prepHref || '', status: j.status || 'new', isNew: !!j.isNew, source: j.source,
+    evidence: j.a.evidence || 'full', unchecked: j.a.unchecked || [], textFrom: j.a.textFrom || null,
   };
 }
 

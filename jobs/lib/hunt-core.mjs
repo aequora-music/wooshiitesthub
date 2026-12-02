@@ -6,10 +6,12 @@ import { makeAnalyzer } from './analyze.mjs';
 import { observe, trackerIndex } from './store-core.mjs';
 import { foldDuplicates } from './dedupe.mjs';
 import { payText } from './report-core.mjs';
+import { applyPasted } from './posting-text-core.mjs';
 
 export const DATAISH = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
 export const DONE_STATUSES = ['applied', 'interview', 'offer'];
-export const TIERS = ['apply', 'strong', 'stretch', 'more'];
+// "check" = snippet only (Adzuna's 500 characters): looks promising, fit unverified until the full posting is read.
+export const TIERS = ['apply', 'strong', 'check', 'stretch', 'more'];
 
 // options:
 //   cfg, companies (enabled boards), sources (Set of names), limit, now (Date), getJSON(url, opts)
@@ -17,6 +19,7 @@ export const TIERS = ['apply', 'strong', 'stretch', 'more'];
 //   fixtures: [{ ats, co, data }] instead of fetching (dry runs)
 //   extraSources: [{ name, label, run: async () => ({ jobs, calls, failures, skipped }) }] (Adzuna, USAJobs)
 //   store: { version, jobs, runs } seen-before memory (mutated); trackerRows: tracker rows (for statuses)
+//   pasted: { byId } full postings she pasted for snippet roles (lib/posting-text-core.mjs), swapped in before scoring
 //   onProgress(event), say(line), log(line)
 export async function huntCore(options) {
   const { cfg, companies, sources, now, getJSON, store, trackerRows = [] } = options;
@@ -95,6 +98,8 @@ export async function huntCore(options) {
   step('filter', 'Filtering…');
   const firstRun = !store.runs.length;
   const newIds = observe(store, reps, runAt, okBoards);
+  const pastedUsed = applyPasted(reps, options.pasted);
+  if (pastedUsed) say(`${pastedUsed} snippet roles scored from the full posting she pasted`);
   const statusOf = trackerIndex(trackerRows);
 
   const kept = [], dropped = [];
@@ -117,6 +122,15 @@ export async function huntCore(options) {
   return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats };
 }
 
+// How many kept roles rest on a snippet, and where they went.
+function snippetLine(kept, tiers) {
+  const snip = kept.filter((j) => j.a?.snippet);
+  const pasted = kept.filter((j) => j.a?.textFrom === 'pasted').length;
+  if (!snip.length && !pasted) return '';
+  const more = snip.length - tiers.check;
+  return `Snippet only (Adzuna shares 500 characters, so years, tools and gaps are unknown): ${snip.length} kept = read the posting first ${tiers.check} + more ${more}; none can be apply or strong until the full posting is read.${pasted ? ` Scored from a pasted full posting: ${pasted}.` : ''}`;
+}
+
 // The run's arithmetic, in the words the report and the app show.
 // queue: prep entries queued for Claude this run; stamp: the run's name.
 export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS }, { queue = [], stamp = '' } = {}) {
@@ -129,10 +143,11 @@ export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, first
     `${dataish.length} have data words in the title; the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`,
     `Same company and title folded: ${dataish.length} − ${reps.length} = ${dataish.length - reps.length} duplicates, leaving ${reps.length} distinct roles.`,
     `Filters dropped ${dropped.length}${hiddenSkip ? ` and ${hiddenSkip} are marked skip` : ''}; kept ${reps.length} − ${dropped.length}${hiddenSkip ? ` − ${hiddenSkip}` : ''} = ${kept.length}.`,
-    `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
+    `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
+    snippetLine(kept, tiers),
     `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, San Diego ${count(kept, (j) => j.a.loc === 'sd')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,
     firstRun ? 'First run, so every role counts as new.' : `New since the last run: ${count(kept, (j) => j.isNew)} kept roles.`,
     queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json); snippet-only roles get short packets written by code.` : 'No prep queued.',
-  ];
+  ].filter(Boolean);
   return { tiers, dropCounts, summary, adzunaUsed: kept.some((j) => j.source === 'adzuna'), himalayasUsed: kept.some((j) => j.source === 'himalayas') };
 }

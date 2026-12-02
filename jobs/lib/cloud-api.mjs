@@ -13,6 +13,7 @@ import { buildSuggestions, cityFollowsJob, keepCityAuto } from './resume-tailor.
 import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
+import { validatePaste, pasteEntry, withPastedText } from './posting-text-core.mjs';
 import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
 import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
 import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-core.mjs';
@@ -20,14 +21,14 @@ import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-co
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
 const DONE = ['applied', 'interview', 'offer'];
 const FORMATS = ['pdf', 'docx', 'txt'];
-const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual', 'inbox', 'hunts'];
+const COLLECTIONS = ['settings', 'runs', 'tracker', 'resume', 'tailor', 'uploads', 'packets', 'queue', 'manual', 'inbox', 'hunts', 'postings'];
 const stampOf = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 // desktopAckMs: how long a web "Find my jobs" waits for Alex's PC to pick the request up (0 = don't ask);
 // desktopRunMs: how long it waits for the PC to finish, before reading the boards itself.
 export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON, neutralDefaults = null, neutralCompanies = null, onChange = () => {}, desktopAckMs = 25000, desktopRunMs = 6 * 60e3 }) {
   const M = {
-    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(), inbox: new Map(), hunts: new Map(),
+    settings: new Map(), runs: new Map(), tracker: new Map(), resume: new Map(), tailor: new Map(), uploads: new Map(), packets: new Map(), queue: new Map(), manual: new Map(), inbox: new Map(), hunts: new Map(), postings: new Map(),
   };
   const loaded = new Set();
   const runJobs = new Map(); // stamp -> roles (a run never changes once written)
@@ -82,11 +83,15 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   const manualRoles = () => [...M.manual.values()].map((d) => unpack(d.v)).filter(Boolean).sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
   const manualRun = () => ({ stamp: 'manual', runAt: '', firstRun: true, jobs: manualRoles() });
   const added = () => { const roles = manualRoles(); return { roles: withStatus(manualRun()), counts: addedCounts(roles) }; };
+  // Full postings she pasted for snippet roles: postings/{id}. Runs are shown with them applied.
+  const pastedStore = () => ({ version: 1, byId: Object.fromEntries([...M.postings].map(([id, d]) => [id, unpack(d.v)]).filter(([, e]) => e && e.text)) });
+  const pastedJobs = (run, jobs = run.jobs) => (run.stamp === 'manual' || !M.postings.size ? jobs : withPastedText(jobs, pastedStore(), search(), { runAt: run.runAt }));
+  // `raw` = the role as the run saved it; `j` = with any pasted posting applied.
   async function findJob(stamp, id) {
     const run = stamp === 'manual' ? manualRun() : await loadRun(stamp);
-    const j = run.jobs.find((x) => x.id === id);
-    if (!j) throw new CloudError('that role is not in this run');
-    return { run, j };
+    const raw = run.jobs.find((x) => x.id === id);
+    if (!raw) throw new CloudError('that role is not in this run');
+    return { run, j: pastedJobs({ ...run, stamp }, [raw])[0], raw };
   }
   const trackerRows = () => [...M.tracker.values()];
   function withStatus(run) {
@@ -228,7 +233,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       const d = now();
       let st = webStamp(d);
       for (let n = 2; M.runs.has(st); n++) st = `${webStamp(d)}-${n}`;
-      const out = await runWebHunt({ cfg, companies, getJSON, earlierRuns, trackerRows: trackerRows(), now: d, stamp: st, onProgress: (e) => { if (e.type === 'progress' && e.stage !== 'done') push(e); } });
+      const out = await runWebHunt({ cfg, companies, getJSON, earlierRuns, trackerRows: trackerRows(), pasted: pastedStore(), now: d, stamp: st, onProgress: (e) => { if (e.type === 'progress' && e.stage !== 'done') push(e); } });
       push({ type: 'progress', stage: 'report', message: 'Saving your list…' });
       await saveRun(out.header, out.jobs, 'web');
       return out.header;
@@ -356,7 +361,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       if (!st) return { run: null, added: added() };
       const run = await loadRun(st);
       const { jobs: _, ...head } = run;
-      return { run: { ...head, stamp: st, jobs: withStatus(run), latest: st === latestStamp() }, manual: search().manualSearches, added: added() };
+      return { run: { ...head, stamp: st, jobs: withStatus({ ...run, jobs: pastedJobs({ ...run, stamp: st }) }), latest: st === latestStamp() }, manual: search().manualSearches, added: added() };
     },
     'GET /api/job': async ({ query }) => {
       const { run, j } = await findJob(query.get('stamp'), query.get('id'));
@@ -397,6 +402,21 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       await db.set(`queue/${docId(j.id)}`, data);
       M.queue.set(j.id, data);
       return { ok: true, count: open() };
+    },
+    // "Paste the posting": the full text of a snippet role, kept by role and scored at once.
+    'POST /api/paste': async ({ body }) => {
+      if (body?.stamp === 'manual') throw new CloudError('a role you added takes its posting text in the add form');
+      const { run, raw } = await findJob(body?.stamp, body?.id);
+      const snippet = raw.evidence ? raw.evidence === 'snippet' : !!raw.snippet;
+      if (!snippet && raw.textFrom !== 'pasted') throw new CloudError('this role already has the full posting');
+      const errors = validatePaste(body.text, snippet ? raw.text : '');
+      if (errors.length) throw new CloudError('The pasted text needs fixing', { errors });
+      const entry = pasteEntry(raw, body.text, { now: now(), from: device });
+      const data = { v: pack(entry), id: entry.id, hash: hashOf(entry), pastedAt: entry.pastedAt, ...touch() };
+      await db.set(`postings/${docId(entry.id)}`, data);
+      M.postings.set(entry.id, data);
+      const j = withPastedText([raw], pastedStore(), search(), { runAt: run.runAt })[0];
+      return { ok: true, job: withStatus({ ...run, jobs: [j] })[0] };
     },
     'GET /api/grow': () => ({ grow: growDoc(), settings: growSettings(search() || {}) }),
     'POST /api/grow': async ({ body }) => {
@@ -541,6 +561,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       uploads: new Set(M.uploads.keys()),
       queue: new Map([...M.queue].map(([id, q]) => [id, { done: !!q.done }])),
       manual: new Map([...M.manual].map(([id, d]) => [id, { hash: hashOf(unpack(d.v)), updatedAt: d.updatedAt }])),
+      postings: new Map([...M.postings].map(([id, d]) => [id, { hash: d.hash || hashOf(unpack(d.v)), pastedAt: d.pastedAt }])),
     };
   }
   // Push what the desktop has that the cloud lacks or has older; return what the desktop should write locally.
@@ -567,11 +588,13 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
         M.tailor.set(p.folder, { ...cur, versions: [...(cur.versions || []).filter((x) => x.v !== p.v), summary] });
       } else if (p.kind === 'upload') { const data = { v: pack(p.meta), label: p.meta.label, uploadedAt: p.meta.uploadedAt, by: 'desktop' }; await db.set(`uploads/${docId(p.id)}`, data); M.uploads.set(p.id, data); }
       else if (p.kind === 'manual') { const data = { v: pack(p.role), id: p.role.id, updatedAt: p.role.updatedAt || iso(), by: 'desktop' }; await db.set(`manual/${docId(p.role.id)}`, data); M.manual.set(p.role.id, data); }
+      else if (p.kind === 'posting') { const data = { v: pack(p.entry), id: p.entry.id, hash: hashOf(p.entry), pastedAt: p.entry.pastedAt, updatedAt: iso(), by: 'desktop' }; await db.set(`postings/${docId(p.entry.id)}`, data); M.postings.set(p.entry.id, data); }
       else if (p.kind === 'queue') { const data = { v: pack(p.entry), id: p.entry.id, done: !!p.entry.done, queuedAt: p.entry.queuedAt || iso(), updatedAt: iso(), by: 'desktop' }; await db.set(`queue/${docId(p.entry.id)}`, data); M.queue.set(p.entry.id, data); }
     }
     // What the desktop writes locally, with the contents filled in.
-    const out = { tracker: plan.pull.tracker, settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [] };
+    const out = { tracker: plan.pull.tracker, settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [], postings: [] };
     for (const m of plan.pull.manual) { const d = M.manual.get(m.id); if (d) out.manual.push(unpack(d.v)); }
+    for (const x of plan.pull.postings || []) { const d = M.postings.get(x.id); if (d) out.postings.push(unpack(d.v)); }
     for (const key of Object.keys(plan.pull.settings)) { const d = M.settings.get(key); if (d) out.settings[key] = { value: unpack(d.v), updatedAt: d.updatedAt }; }
     for (const d of plan.pull.drafts) { const t = tailorDocs().find((x) => x.folder === d.folder); if (t) out.drafts.push({ folder: d.folder, job: t.job, draft: t.draft, created: !!d.created }); }
     for (const v of plan.pull.versions) out.versions.push({ folder: v.folder, v: v.v, meta: await versionMeta(v.folder, v.v) });

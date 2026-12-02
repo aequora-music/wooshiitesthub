@@ -157,6 +157,9 @@ export function makeAnalyzer(cfg) {
     // Adzuna gives a 500-character snippet; rules that need the full posting soften for it.
     a.snippet = !!job.truncated && text.length < 1500;
     if (a.snippet) tags.push('snippet only: read the full posting');
+    // How much of the posting the score rests on: 'snippet' = fit unverified (tier "check"), 'full' = the whole posting.
+    a.evidence = a.snippet ? 'snippet' : 'full';
+    a.textFrom = job.textFrom || null; // 'pasted' when she pasted the full posting for a snippet role
     if (pay?.annualMax && pay.annualMax < cfg.payFloorAnnual) {
       if (pay.predicted) tags.push(`estimated pay under $${Math.round(cfg.payFloorAnnual / 1000)}k`);
       else drop.push(`pay max under $${Math.round(cfg.payFloorAnnual / 1000)}k`);
@@ -216,7 +219,20 @@ export function makeAnalyzer(cfg) {
 
     a.stretch = tags.some((t) => t.startsWith('stretch'));
     a.score = score(job, a);
+    // A snippet (Adzuna's first 500 characters, mostly "About us") can't show the requirements, so the
+    // score rests on title, pay, place and freshness. Say which fit checks couldn't run.
+    a.unchecked = a.snippet ? uncheckedOnSnippet(a) : [];
+    if (a.snippet) a.score.parts.push({ label: `fit unverified: only ${text.length} characters of the posting, so ${a.unchecked.join(', ')} unknown`, points: 0 });
     return a;
+  }
+
+  function uncheckedOnSnippet(a) {
+    const out = [];
+    if (a.years == null) out.push('years asked');
+    out.push('tools asked', 'skill gaps');
+    if (!a.phd && !a.masters) out.push('degree asked');
+    if (a.group?.needsBI) out.push('SQL plus a BI tool');
+    return out;
   }
 
   function score(job, a) {
@@ -240,7 +256,8 @@ export function makeAnalyzer(cfg) {
     if (a.loc) add(`location: ${a.loc}`, cfg.locationPoints[a.loc] || 0);
     const fr = cfg.freshness.find((f) => a.ageHours <= f.maxHours);
     if (fr) add(`fresh: ${fr.label} (${a.ageBasis})`, fr.points);
-    if (a.years == null) add('years: not stated', cfg.yearsPoints.unknown);
+    // "Not stated" earns points only when the whole posting was read; on a snippet the years are unseen.
+    if (a.years == null) { if (!a.snippet) add('years: not stated', cfg.yearsPoints.unknown); }
     else if (a.years < Y.stretchFrom) add(`years: asks ${a.years}+`, cfg.yearsPoints.le3);
     else if (a.years < Y.dropFrom) add(`years: asks ${a.years}+ (stretch)`, cfg.yearsPoints.stretch);
 
@@ -263,6 +280,8 @@ export function makeAnalyzer(cfg) {
 
   function tier(a, status) {
     const t = cfg.tiers;
+    // Snippet roles are never "apply" or "strong": their fit is unverified until the full posting is read.
+    if (a.snippet) return a.score.total >= (t.checkMinScore ?? t.stretchMinScore) ? 'check' : 'more';
     if (a.stretch) return a.score.total >= t.stretchMinScore ? 'stretch' : 'more';
     if (a.score.total >= t.applyTodayMinScore && a.ageHours <= t.applyTodayMaxAgeHours) return 'apply';
     if (a.score.total >= t.strongMinScore) return 'strong';

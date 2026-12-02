@@ -56,13 +56,13 @@ export function storeFromRuns(runs) {
 }
 
 // -> { header, jobs } ready to save as runs/{stamp} and runs/{stamp}/jobs/{id}.
-export async function runWebHunt({ cfg, companies, getJSON, earlierRuns = [], trackerRows = [], now = new Date(), stamp, onProgress = () => {}, ats }) {
+export async function runWebHunt({ cfg, companies, getJSON, earlierRuns = [], trackerRows = [], pasted = null, now = new Date(), stamp, onProgress = () => {}, ats }) {
   const lines = [];
   const say = (s) => lines.push(s);
   const store = storeFromRuns(earlierRuns);
   const hunt = await huntCore({
     cfg, companies, sources: new Set(WEB_SOURCES), now, getJSON, ats: ats || webAdapters(getJSON),
-    store, trackerRows, onProgress, say, log: say,
+    store, trackerRows, onProgress, say, log: say, pasted,
   });
   const { tiers, dropCounts, summary } = summarize(hunt, { queue: [], stamp });
   const runLabel = now.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });

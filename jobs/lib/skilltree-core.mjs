@@ -178,8 +178,14 @@ export function customNode(c) {
 }
 
 // ---------- the model ----------
+// Runs made before Dec 2 have no `evidence`; their Adzuna roles carry `snippet`.
+export const isSnippetRole = (j) => (j?.evidence ? j.evidence === 'snippet' : !!j?.snippet);
 // jobs: run roles (each with .grow = jobNeeds output from the server); cfg: slim settings; grow: her progress doc.
-export function buildModel({ jobs = [], cfg = {}, grow = null, lens = null, model = MODEL } = {}) {
+export function buildModel({ jobs: allJobs = [], cfg = {}, grow = null, lens = null, model = MODEL } = {}) {
+  // Roles read only from a snippet (Adzuna's 500 characters, mostly "About us") name no tools, so they would
+  // look gap-free. They are left out of every count and shown as "not checked" until she pastes the posting.
+  const unverified = allJobs.filter(isSnippetRole);
+  const jobs = unverified.length ? allJobs.filter((j) => !isSnippetRole(j)) : allJobs;
   const g = grow || emptyGrow();
   const nodes = compileNodes(g, cfg.skills || []);
   const idx = new Map(nodes.map((n, i) => [n.id, i]));
@@ -410,7 +416,7 @@ export function buildModel({ jobs = [], cfg = {}, grow = null, lens = null, mode
   }
 
   return {
-    nodes, idx, quests, roles, cur, maxL, mult, cred, lens: lensKey, ctx, model,
+    nodes, idx, quests, roles, cur, maxL, mult, cred, lens: lensKey, ctx, model, unverified,
     reach: () => value(cur) / totalNice, clear: () => roles.filter((r) => isClear(r, cur)).length,
     value, effort, table, plan, sensitivity, stats, classes, payoff, reachOf, isClear,
   };

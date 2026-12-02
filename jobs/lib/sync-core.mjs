@@ -14,6 +14,7 @@
 //   packets/{jobId}                                           { id, path, md, kind, hash, updatedAt }
 //   queue/{jobId}                                             { v: JSON entry, id, done, queuedAt, updatedAt, by }
 //   manual/{id}                                               { v: JSON role she added by hand, id, updatedAt, by }
+//   postings/{id}                                             { v: JSON full posting she pasted for a snippet role, id, hash, pastedAt, updatedAt, by }
 // JSON strings keep nested lists (Firestore can't store arrays of arrays) and keep docs exactly as the app wrote them.
 
 export const SPACE = 'spaces/wonshil';
@@ -66,7 +67,7 @@ export const trackerRow = (r) => Object.fromEntries(TRACKER_FIELDS.map((k) => [k
 // -> { push: [{ kind, ... }], pull: { tracker, settings, drafts, versions, uploads, queue }, counts }
 export function planSync(local, remote, { now = new Date().toISOString() } = {}) {
   const push = [];
-  const pull = { tracker: [], settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [] };
+  const pull = { tracker: [], settings: {}, drafts: [], versions: [], uploads: [], queue: [], manual: [], postings: [] };
 
   for (const key of ['search', 'companies', 'grow']) {
     const l = local.settings?.[key], r = remote.settings?.[key];
@@ -144,6 +145,16 @@ export function planSync(local, remote, { now = new Date().toISOString() } = {})
     else if (r.hash !== h) { if (newer(m.updatedAt, r.updatedAt) > 0) push.push({ kind: 'manual', role: m }); else pull.manual.push({ id: m.id }); }
   }
   for (const [id] of remote.manual || []) if (!localManual.has(id)) pull.manual.push({ id });
+
+  // full postings she pasted for snippet roles: both ways, the later paste wins
+  const localPosted = new Set();
+  for (const e of local.postings || []) {
+    localPosted.add(e.id);
+    const r = remote.postings?.get(e.id), h = hashOf(e);
+    if (!r) push.push({ kind: 'posting', entry: e });
+    else if (r.hash !== h) { if (newer(e.pastedAt, r.pastedAt) > 0) push.push({ kind: 'posting', entry: e }); else pull.postings.push({ id: e.id }); }
+  }
+  for (const [id] of remote.postings || []) if (!localPosted.has(id)) pull.postings.push({ id });
 
   const counts = push.reduce((m, p) => ((m[p.kind] = (m[p.kind] || 0) + 1), m), {});
   const pulls = Object.values(pull).reduce((t, x) => t + (Array.isArray(x) ? x.length : Object.keys(x).length), 0);
