@@ -79,11 +79,25 @@ async function route() {
   window.onresize = null;
   view.classList.toggle('wide', name === 'tailor');
   $$('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.r === name || ((name === 'job' || name === 'tailor') && a.dataset.r === 'jobs')));
+  setMore(false);
+  const inMore = $('#more-menu a.on'), mb = $('#more-btn');
+  if (mb) { mb.textContent = `${inMore ? inMore.textContent : 'More'} ▾`; mb.classList.toggle('on', !!inMore); }
   try { await routes[name](...rest.map(decodeURIComponent)); }
   catch (e) { view.innerHTML = `<div class="card"><h3>😿 Something went wrong</h3><p>${esc(e.message)}</p><a class="btn soft" href="#/home">Back home</a></div>`; }
   renderSavebar();
 }
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
+// "More ▾" in the top bar (PC only; on a phone its tabs sit in the swipe row)
+function setMore(open) {
+  const m = $('#more'); if (!m) return;
+  m.classList.toggle('open', open);
+  $('#more-btn').setAttribute('aria-expanded', String(open));
+}
+if ($('#more-btn')) {
+  $('#more-btn').onclick = (e) => { e.stopPropagation(); setMore(!$('#more').classList.contains('open')); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('#more') || e.target.closest('#more-menu a')) setMore(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#more').classList.contains('open')) { setMore(false); $('#more-btn').focus(); } });
+}
 // Redraw after changes from another device (data.js calls this when she isn't typing).
 window.APP = { refresh() { S.jobData = null; S.saved = dirty() ? S.saved : null; return route(); } };
 

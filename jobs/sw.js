@@ -1,7 +1,7 @@
 // Service worker for the installed job finder (built into jobs/sw.js by scripts/build-web.mjs).
 // It keeps the app shell and the pinned Firebase SDK on the device so the app opens offline.
 // Her data is not cached here: Firestore keeps its own offline copy. Job-board and Google requests pass through.
-const VERSION = 'jf-z54l4t1e4h937';
+const VERSION = 'jf-bqe1t01swuuv2';
 const SHELL = ["./","index.html","app.js","tailor.js","grow.js","data.js","style.css","favicon.svg","firebase-config.js","lib/analyze.mjs","lib/autoprep.mjs","lib/cloud-api.mjs","lib/config-core.mjs","lib/dedupe.mjs","lib/http.mjs","lib/hunt-core.mjs","lib/hunt-web.mjs","lib/inbox-core.mjs","lib/location.mjs","lib/manual-core.mjs","lib/pay.mjs","lib/people-core.mjs","lib/prep-core.mjs","lib/report-core.mjs","lib/resume-core.mjs","lib/resume-import-core.mjs","lib/resume-tailor.mjs","lib/skilltree-catalog.mjs","lib/skilltree-core.mjs","lib/sources/ats.mjs","lib/store-core.mjs","lib/sync-core.mjs","lib/text.mjs","vendor/docx-9.16.2.iife.js","vendor/docx-LICENSE.txt","defaults/search.json","defaults/companies.json","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","manifest.webmanifest"];
 const FIREBASE = ["https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js","https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js","https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js"];
 

@@ -34,12 +34,23 @@ h3 { font-size: 18px; margin: 0; }
 .top-in { max-width: 1180px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; }
 .brand { font: 700 19px var(--display); color: var(--ink); text-decoration: none; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 .brand .blob { width: 34px; height: 34px; border-radius: 12px; background: var(--pink-soft); display: grid; place-items: center; font-size: 19px; }
-nav.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+/* PC: the tabs wrap instead of scrolling (a mouse wheel can't scroll sideways); the rarely used ones sit under "More". */
+nav.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1; min-width: 0; scrollbar-width: none; }
 nav.tabs::-webkit-scrollbar { display: none; }
-nav.tabs a { padding: 8px 14px; border-radius: 999px; text-decoration: none; color: var(--muted); white-space: nowrap; font-weight: 600; font-size: 15px; }
-nav.tabs a:hover { background: var(--pink-softer); color: var(--ink); }
-nav.tabs a.on { background: var(--pink-soft); color: var(--pink-ink); }
-.top-actions { display: flex; gap: 6px; }
+nav.tabs a, .more-btn { padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--muted); white-space: nowrap; font-weight: 600; font-size: 15px; font-family: inherit; line-height: inherit; }
+nav.tabs a:hover, .more-btn:hover, .more.open .more-btn { background: var(--pink-softer); color: var(--ink); }
+nav.tabs a.on, .more-btn.on { background: var(--pink-soft); color: var(--pink-ink); }
+.more { position: relative; }
+.more-btn { border: 0; background: none; cursor: pointer; }
+.more-menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 190px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: 0 8px 24px rgba(80, 40, 50, .16); }
+.more.open .more-menu { display: grid; gap: 2px; }
+.more-menu a { border-radius: 10px; }
+.top-actions { display: flex; gap: 6px; margin-left: auto; }
+/* Narrower PC windows: tabs get their own row under the logo and buttons. */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .top-in { flex-wrap: wrap; row-gap: 6px; }
+  nav.tabs { order: 3; flex-basis: 100%; }
+}
 .icon-btn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; cursor: pointer; font-size: 15px; white-space: nowrap; }
 .icon-btn:hover { border-color: var(--pink); }
 
@@ -247,7 +258,10 @@ textarea { width: 100%; min-height: 140px; border-radius: 14px; border: 1px soli
 @media (max-width: 720px) {
   body { font-size: 16px; }
   .top-in { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
-  nav.tabs { order: 3; flex-basis: 100%; }
+  nav.tabs { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .more, .more .more-menu, .more.open .more-menu { display: contents; }
+  .more-btn { display: none; }
+  .more-menu a { border-radius: 999px; }
   .brand .name { display: none; }
   main { padding: 16px 14px 120px; }
   h1 { font-size: 27px; }

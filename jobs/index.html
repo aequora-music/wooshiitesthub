@@ -27,9 +27,14 @@
       <a href="#/resumes" data-r="resumes">My resumes</a>
       <a href="#/inbox" data-r="inbox">📬 Responses</a>
       <a href="#/prefs" data-r="prefs">Preferences</a>
-      <a href="#/companies" data-r="companies">Companies</a>
-      <a href="#/runs" data-r="runs">Past runs</a>
-      <a href="#/manual" data-r="manual">Search by hand</a>
+      <div class="more" id="more">
+        <button type="button" class="more-btn" id="more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu">More ▾</button>
+        <div class="more-menu" id="more-menu">
+          <a href="#/companies" data-r="companies">Companies</a>
+          <a href="#/runs" data-r="runs">Past runs</a>
+          <a href="#/manual" data-r="manual">Search by hand</a>
+        </div>
+      </div>
     </nav>
     <div class="top-actions">
       <button class="icon-btn get-app" id="install" hidden title="Install the job finder as an app">⬇️ Get the app</button>
