@@ -8,6 +8,7 @@ import { foldDuplicates } from './dedupe.mjs';
 import { payText } from './report-core.mjs';
 import { applyPasted } from './posting-text-core.mjs';
 
+// The points model's title check (and the browser door's "read the posting text" check): a data word in the title.
 export const DATAISH = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
 export const DONE_STATUSES = ['applied', 'interview', 'offer'];
 // "check" = snippet only (Adzuna's 500 characters): looks promising, fit unverified until the full posting is read.
@@ -20,6 +21,7 @@ export const TIERS = ['apply', 'strong', 'check', 'stretch', 'more'];
 //   extraSources: [{ name, label, run: async () => ({ jobs, calls, failures, skipped }) }] (Adzuna, USAJobs)
 //   store: { version, jobs, runs } seen-before memory (mutated); trackerRows: tracker rows (for statuses)
 //   pasted: { byId } full postings she pasted for snippet roles (lib/posting-text-core.mjs), swapped in before scoring
+//   prefetched: { all, sourceStats, okBoards } postings fetched earlier (the before/after check scores one fetch twice)
 //   onProgress(event), say(line), log(line)
 export async function huntCore(options) {
   const { cfg, companies, sources, now, getJSON, store, trackerRows = [] } = options;
@@ -68,7 +70,11 @@ export async function huntCore(options) {
     }));
   }
 
-  if (options.fixtures) {
+  if (options.prefetched) {
+    all.push(...options.prefetched.all.map((j) => ({ ...j })));
+    sourceStats.push(...(options.prefetched.sourceStats || []).map((x) => ({ ...x })));
+    for (const b of options.prefetched.okBoards || []) okBoards.add(b);
+  } else if (options.fixtures) {
     const st = { name: 'fixtures', boards: 0, jobs: 0, failures: 0 };
     sourceStats.push(st);
     step('boards', 'Reading the saved test boards…');
@@ -89,9 +95,11 @@ export async function huntCore(options) {
   const fetchSecs = Math.round((Date.now() - started) / 1000);
   say(`fetched ${all.length} postings in ${fetchSecs} s`);
 
-  // ---------- 2. fold duplicates (same company + title) ----------
+  // ---------- 2. title gate, fold duplicates (same company + title) ----------
+  // Points model: a data word in the title. Hire model: the wider gate (an analyst / BI / data title, or another
+  // title not ruled out whose posting names enough of her core skills); see makeAnalyzer().candidate.
   step('fold', 'Folding duplicates…');
-  const dataish = all.filter((j) => DATAISH.test(j.title));
+  const dataish = all.filter((j) => an.candidate(j));
   const reps = foldDuplicates(dataish, an.loc.classify);
 
   // ---------- 3. seen-before, filter, score ----------
@@ -111,15 +119,28 @@ export async function huntCore(options) {
     j.locText = j.locations.slice(0, 3).join(' · ') + (j.locations.length > 3 ? ` +${j.locations.length - 3}` : '');
     if (j.a.drop.length) { dropped.push(j); continue; }
     if (j.status === 'skip') { hiddenSkip++; continue; }
-    j.score = j.a.score;
-    j.tier = an.tier(j.a);
     j.firstThisRun = newIds.has(j.id);
     j.isNew = j.firstThisRun && !DONE_STATUSES.includes(j.status);
     kept.push(j);
   }
+  // Hire model: unknown pay takes the median of the kept roles in the same title class; then the sections.
+  const payByClass = an.imputePay(kept);
+  for (const j of kept) { j.score = j.a.score; j.tier = an.tier(j.a); }
   step('rank', 'Ranking…');
   kept.sort((a, b) => b.score.total - a.score.total);
-  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats };
+  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass };
+}
+
+// What a run header keeps about its score: the model ("hire" or "points"; runs before Dec 2 have none, which means
+// points) and, for the hire model, the pay medians by title class that unknown pay was estimated from, so a role
+// re-scored later from a pasted posting uses the same numbers.
+export const runModel = (hunt) => ({ scoreModel: hunt.scoreModel || 'points', ...(hunt.payByClass ? { payByClass: hunt.payByClass } : {}) });
+
+// Hire model: how many kept roles sit in each title family (the wider gate adds the last two).
+function familyLine(kept) {
+  const n = (f) => kept.filter((j) => j.a?.family === f).length;
+  const data = n('data'), adj = n('adjacent'), other = n('other');
+  return `Score: Chance × Worth / 100. Title families kept: analyst, BI or data ${data} + adjacent ${adj} + other ${other} = ${data + adj + other}.`;
 }
 
 // How many kept roles rest on a snippet, and where they went.
@@ -133,21 +154,24 @@ function snippetLine(kept, tiers) {
 
 // The run's arithmetic, in the words the report and the app show.
 // queue: prep entries queued for Claude this run; stamp: the run's name.
-export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS }, { queue = [], stamp = '' } = {}) {
+export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS, scoreModel = 'points' }, { queue = [], stamp = '' } = {}) {
   const count = (arr, f) => arr.filter(f).length;
   const tiers = Object.fromEntries(TIERS.map((t) => [t, count(kept, (j) => j.tier === t)]));
   const dropCounts = Object.entries(dropped.reduce((m, j) => ((m[j.a.drop[0]] = (m[j.a.drop[0]] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
   const atsBoards = sourceStats.filter((s) => ats[s.name]).reduce((t, s) => t + s.boards - s.failures, 0);
   const summary = [
     `Fetched ${all.length} postings: ${sourceStats.map((s) => `${s.name} ${s.jobs}`).join(' + ')}; ${atsBoards} employer boards answered.`,
-    `${dataish.length} have data words in the title; the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`,
+    scoreModel === 'hire'
+      ? `${dataish.length} pass the title gate (an analyst, BI or data title, or another title whose duties and requirements name SQL plus another of her core skills, or any 3); the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`
+      : `${dataish.length} have data words in the title; the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`,
     `Same company and title folded: ${dataish.length} − ${reps.length} = ${dataish.length - reps.length} duplicates, leaving ${reps.length} distinct roles.`,
     `Filters dropped ${dropped.length}${hiddenSkip ? ` and ${hiddenSkip} are marked skip` : ''}; kept ${reps.length} − ${dropped.length}${hiddenSkip ? ` − ${hiddenSkip}` : ''} = ${kept.length}.`,
     `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
     snippetLine(kept, tiers),
+    scoreModel === 'hire' ? familyLine(kept) : '',
     `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, San Diego ${count(kept, (j) => j.a.loc === 'sd')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,
     firstRun ? 'First run, so every role counts as new.' : `New since the last run: ${count(kept, (j) => j.isNew)} kept roles.`,
     queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json). Snippet-only roles get no packet until the full posting is pasted.` : 'No prep queued.',
   ].filter(Boolean);
-  return { tiers, dropCounts, summary, adzunaUsed: kept.some((j) => j.source === 'adzuna'), himalayasUsed: kept.some((j) => j.source === 'himalayas') };
+  return { tiers, dropCounts, summary, scoreModel, adzunaUsed: kept.some((j) => j.source === 'adzuna'), himalayasUsed: kept.some((j) => j.source === 'himalayas') };
 }

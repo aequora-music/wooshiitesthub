@@ -124,6 +124,51 @@ export function validateSearch(c) {
   for (const k of ['checkMinScore', 'stretchReachMin']) if (isObj(c.tiers) && c.tiers[k] != null) num(`tiers.${k}`, c.tiers[k], 0, 10000);
   if (isObj(c.tiers) && c.tiers.strongMinScore > c.tiers.applyTodayMinScore) err('tiers.strongMinScore', 'must not be above the "apply today" score');
 
+  // The hire model (Dec 2, 2026). Every key is optional: settings saved before then have no `hire` block and
+  // no `scoreModel`, and the code defaults (lib/analyze.mjs HIRE) fill in.
+  if (c.scoreModel != null && !['hire', 'points'].includes(c.scoreModel)) err('scoreModel', 'must be "hire" or "points"');
+  for (const key of ['titleGroups', 'titleOut', 'skills']) if (Array.isArray(c[key])) c[key].forEach((x, i) => { if (x?.model != null && !['hire', 'points'].includes(x.model)) err(`${key}[${i}].model`, 'must be "hire" or "points"'); });
+  if (c.hire != null) {
+    const h = c.hire;
+    if (!isObj(h)) err('hire', 'must be a settings block');
+    else {
+      const fac = (path, v) => num(path, v, 0, 2);
+      for (const k of ['senior', 'lead', 'manager', 'clearance', 'remote', 'staffing', 'ghost', 'repost', 'noCoreTool', 'noPayInCA', 'contract', 'yearsPreferredOver']) if (h[k] != null) fac(`hire.${k}`, h[k]);
+      if (h.herYears != null) num('hire.herYears', h.herYears, 0, 40);
+      for (const k of ['gap', 'masters', 'phd', 'titleFactor', 'place']) {
+        if (h[k] == null) continue;
+        if (!isObj(h[k])) err(`hire.${k}`, 'must be a settings block');
+        else for (const [kk, v] of Object.entries(h[k])) fac(`hire.${k}.${kk}`, v);
+      }
+      if (h.yearsOver != null) { if (!Array.isArray(h.yearsOver) || !h.yearsOver.length) err('hire.yearsOver', 'must be a list of factors'); else h.yearsOver.forEach((v, i) => fac(`hire.yearsOver[${i}]`, v)); }
+      if (h.freshness != null) {
+        if (!Array.isArray(h.freshness) || !h.freshness.length) err('hire.freshness', 'needs at least one step');
+        else h.freshness.forEach((f, i) => {
+          num(`hire.freshness[${i}].maxHours`, f?.maxHours, 1, 10000);
+          fac(`hire.freshness[${i}].x`, f?.x);
+          if (i && isNum(f?.maxHours) && f.maxHours <= h.freshness[i - 1]?.maxHours) err(`hire.freshness[${i}].maxHours`, 'must be longer than the step before');
+        });
+      }
+      if (h.pay != null) {
+        if (!isObj(h.pay)) err('hire.pay', 'must be a settings block');
+        else {
+          for (const k of ['zero', 'full']) if (h.pay[k] != null) num(`hire.pay.${k}`, h.pay[k], 0, 1000000);
+          for (const k of ['min', 'unknown']) if (h.pay[k] != null) fac(`hire.pay.${k}`, h.pay[k]);
+          if (isNum(h.pay.zero) && isNum(h.pay.full) && h.pay.full <= h.pay.zero) err('hire.pay.full', 'must be above the zero-worth pay');
+        }
+      }
+      for (const k of ['applyMinScore', 'strongMinScore', 'checkMinScore', 'stretchChanceBelow', 'stretchWorthMin']) if (h[k] != null) num(`hire.${k}`, h[k], 0, 100);
+      if (isNum(h.strongMinScore) && isNum(h.applyMinScore) && h.strongMinScore > h.applyMinScore) err('hire.strongMinScore', 'must not be above the "apply today" score');
+      for (const k of ['gateMinSkills', 'gateMinWithout']) if (h[k] != null) num(`hire.${k}`, h[k], 1, 10);
+      if (h.gateRequire != null && h.gateRequire !== '' && typeof h.gateRequire !== 'string') err('hire.gateRequire', 'must be a skill name or empty');
+      for (const k of ['leadPattern', 'managerPattern', 'analyticsTitle']) if (h[k] != null) rx(`hire.${k}`, h[k]);
+      if (h.gateSkills != null) {
+        if (!Array.isArray(h.gateSkills) || !h.gateSkills.length) err('hire.gateSkills', 'needs at least one skill');
+        else h.gateSkills.forEach((s, i) => { if (typeof s?.key !== 'string' || !s.key.trim()) err(`hire.gateSkills[${i}].key`, 'needs a name'); rx(`hire.gateSkills[${i}].pattern`, s?.pattern, s?.caseSensitive ? '' : 'i'); });
+      }
+    }
+  }
+
   if (!isObj(c.adzuna)) err('adzuna', 'is missing');
   else {
     strList('adzuna.what', c.adzuna.what, { min: 1, max: 40, label: 'search term' });
@@ -133,6 +178,14 @@ export function validateSearch(c) {
     num('adzuna.pages', c.adzuna.pages, 1, 5);
     num('adzuna.resultsPerPage', c.adzuna.resultsPerPage, 1, 50);
     if (!['title_only', 'what', 'what_phrase', 'what_and', 'what_or'].includes(c.adzuna.param)) err('adzuna.param', 'must be title_only, what, what_phrase, what_and or what_or');
+    // Full-text skills searches (hire model; added Dec 2, 2026). Optional.
+    if (c.adzuna.fullText != null) {
+      if (!isObj(c.adzuna.fullText)) err('adzuna.fullText', 'must be a settings block');
+      else {
+        strList('adzuna.fullText.what', c.adzuna.fullText.what, { max: 10, label: 'search term' });
+        if (c.adzuna.fullText.pages != null) num('adzuna.fullText.pages', c.adzuna.fullText.pages, 1, 5);
+      }
+    }
   }
   if (!isObj(c.usajobs)) err('usajobs', 'is missing');
   else {

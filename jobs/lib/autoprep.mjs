@@ -73,7 +73,9 @@ export function buildAutoPrep(job, { resume, ev }, cfg) {
     .sort((a, b) => b.s - a.s).slice(0, 3).map(({ text: t, where }) => ({ text: t, where }));
 
   const gaps = [];
-  for (const g of job.gaps || []) gaps.push(`${g}: the posting asks for it and it isn't on your resume. Be ready to say you haven't used it, and point to the closest tool you have used.`);
+  // Hire-model runs say how each gap is asked (gapSev: R required, P preferred, A next to a tool she has).
+  const how = { R: 'the posting requires it', P: 'the posting prefers it', A: 'the posting lists it next to a tool you have' };
+  for (const g of job.gaps || []) gaps.push(`${g}: ${how[job.gapSev?.[g]] || 'the posting asks for it'} and it isn't on your resume. Be ready to say you haven't used it, and point to the closest tool you have used.`);
   for (const r of requirements.filter((x) => x.status === 'gap')) gaps.push(`No line on your resume matches: "${r.requirement}"`);
   if (job.years != null) {
     const roles = resume.experience.map((x) => `${x.title} (${x.when})`).join('; ');

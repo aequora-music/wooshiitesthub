@@ -154,7 +154,7 @@ function heroHTML(M, plan) {
     <div class="g-stats">
       <div class="g-big">You meet every <b>required</b> tool on <b>${clear}</b> of ${n} roles.</div>
       ${M.unverified?.length ? `<div class="small muted">📖 Not counted: <b>${M.unverified.length}</b> more role${M.unverified.length === 1 ? '' : 's'} read only from a 500-character snippet, so their tools are unknown. Paste the full posting on a role's page and it counts here.</div>` : ''}
-      <div class="muted small">Odds kept across all roles, weighted by how nice each role is: <b>${pct(M.reach(), 1)}</b>.${plan.length ? ` The path below takes you to <b>${plan[plan.length - 1].clear}</b> clear roles in about ${hrs(H)} (${weeks(H)} at ${hpw()} h a week).` : ''}</div>
+      <div class="muted small">Odds across all roles, weighted by how nice each role is: <b>${pct(M.reach(), 1)}</b>.${M.outsideRoles ? ` ${M.outsideRoles} role${M.outsideRoles === 1 ? ' also asks' : 's also ask'} for things outside the tree (a system, certificate or language), so ${M.outsideRoles === 1 ? 'it' : 'they'} can't be cleared here.` : ''}${plan.length ? ` The path below takes you to <b>${plan[plan.length - 1].clear}</b> clear roles in about ${hrs(H)} (${weeks(H)} at ${hpw()} h a week).` : ''}</div>
       <div class="counts"><div class="count-pill"><b>${built}</b><span>skills built</span></div><div class="count-pill"><b>${learned}</b><span>learned</span></div><div class="count-pill"><b>${gaps.length - built - learned}</b><span>still gaps</span></div><div class="count-pill"><b>${Object.keys(G.data.grow.done || {}).length}</b><span>steps done</span></div></div>
       <div class="small g-base"><b>Your base:</b> ${sk.filter((s) => s.has === true).map((s) => `<span class="chip ok">${esc(s.key)}</span>`).join(' ')} ${sk.filter((s) => s.has === 'adjacent').map((s) => `<span class="chip lav" title="from your degree">${esc(s.key)} (degree)</span>`).join(' ')}</div>
     </div>
@@ -339,8 +339,8 @@ function howHTML(M) {
   const K = ST().MODEL.keep, P = ST().PROFILES;
   return `<details class="how g-how"><summary>How Grow decides (the arithmetic and its guesses)</summary>
   <ol>
-    <li><b>Niceness</b> of each role (0–100): top pay (from $70k at 0 to $180k at full), title fit, place and seniority, weighted by the lens you pick. Staffing agencies, evergreen wording, reposts and contracts count less; a required master's or a clearance counts a third, since no skill fixes them.</li>
-    <li><b>Odds kept.</b> Each tool a posting asks for that you don't have cuts your odds for that role: required by ${pct((1 - K.R) * ST().MODEL.maxLoss, 1)}, preferred by ${pct((1 - K.P) * ST().MODEL.maxLoss, 1)}, listed next to a tool you have ("Tableau, Looker or Power BI") by ${pct((1 - K.A) * ST().MODEL.maxLoss, 1)}, mentioned outside the requirements by ${pct((1 - K.M) * ST().MODEL.maxLoss, 1)}. Several gaps multiply, and together they never take more than half: recruiters screen people in, not out, on most tools.</li>
+    <li><b>Niceness</b> of each role (0–100) is its <b>Worth</b> from My jobs: pay × place × contract. The lens you pick reweights pay and place ("Pay first", "Close to home"). Runs scored before Dec 2 read pay, title, place and years from their score lines instead.</li>
+    <li><b>Odds</b> start from the role's <b>Chance</b> on My jobs without the gaps Grow can plan: title, years, degree, freshness, remote, staffing, and asks outside the tree (SAP, CPA, a language) all stay in. Each tree tool you don't have then multiplies them, the same as on My jobs: required ×${K.R.toFixed(2)}, preferred ×${K.P.toFixed(2)}, listed next to a tool you have ("Tableau, Looker or Power BI") ×${K.A.toFixed(2)}, mentioned outside the requirements ×${K.M.toFixed(2)}. Several multiply, with no cap. A role counts as clear only when no required tool is missing, those outside the tree included.</li>
     <li><b>Levels</b> win part of that back: Learned (a course), Built (a public project), Proven (a certificate or published work). For a tool like Looker: ${P.tool.slice(1).join(' / ')}; for a method like A/B testing: ${P.method.slice(1).join(' / ')}. Built is close to Proven on purpose: no study shows certificates beat projects for analyst hiring.</li>
     <li><b>Payoff</b> of a plan = the sum over roles of niceness × odds gained. 1.00 is like one top-niceness role going from shut to fully open. Summing per role means skills that come together (dbt and Snowflake) are never counted twice.</li>
     <li><b>Hours</b> are typical hours per step, shrunk by your closest existing skill (at most halved: SQL makes dbt and Snowflake faster). A project that serves two skills counts once.</li>
@@ -481,7 +481,7 @@ function gapPayoffs(run, chosen) {
   const out = new Map();
   for (const j of run.jobs) {
     const p = M.payoff(j.id, chosen);
-    if (p?.touched?.some((t) => t.sev === 'R' || t.sev === 'P')) out.set(j.id, { ...p, names: p.touched.map((t) => nodeOf(M, t.id)?.name || t.id), rem: p.remaining.map((id) => nodeOf(M, id)?.name || id) });
+    if (p?.touched?.some((t) => t.sev === 'R' || t.sev === 'P')) out.set(j.id, { ...p, names: p.touched.map((t) => nodeOf(M, t.id)?.name || t.id), rem: [...p.remaining.map((id) => nodeOf(M, id)?.name || id), ...(p.outside || [])] });
   }
   const gains = [...out.values()].map((p) => p.gain).sort((a, b) => a - b);
   const thr = gains.length >= 4 ? gains[Math.floor(gains.length * 0.75)] : Infinity;

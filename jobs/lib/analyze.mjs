@@ -1,5 +1,6 @@
 // Filter and score. Every drop keeps its reasons; every point keeps its source.
 import { makeLocator } from './location.mjs';
+import { jobNeeds, compileNodes, haveSkills, classOf } from './skilltree-core.mjs';
 
 const WORDNUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const N = String.raw`(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)`;
@@ -75,7 +76,9 @@ export function parsePhD(text) {
   return out;
 }
 
-const REQ_HEAD = /^(#+\s*)?(requirements|qualifications|minimum qualifications|basic qualifications|preferred qualifications|what you('| wi)?ll (bring|need)|what you bring|what we('re| are) looking for|who you are|you have|you might be|about you|skills( and experience)?|must[- ]haves?|nice[- ]to[- ]haves?|experience|your background|you bring|you('ll)? have)\b/i;
+// "Required qualifications / skills / experience" added Dec 2: without it a posting's requirements section started at
+// its "Preferred qualifications" heading (Thunkable), so required tools read as mere mentions.
+const REQ_HEAD = /^(#+\s*)?(requirements|qualifications|required (qualifications|skills|experience)|minimum (requirements|skills)|minimum qualifications|basic qualifications|preferred qualifications|what you('| wi)?ll (bring|need)|what you bring|what we('re| are) looking for|who you are|you have|you might be|about you|skills( and experience)?|must[- ]haves?|nice[- ]to[- ]haves?|experience|your background|you bring|you('ll)? have)\b/i;
 const END_HEAD = /^(#+\s*)?(benefits|perks|compensation|pay (range|transparency)|salary|base pay|the (base|annual|hiring)|about (us|the company|[A-Z])|equal (employment|opportunity)|what we offer|why (join|work)|our (benefits|commitment)|we offer|life at)\b/i;
 
 // Requirement section text if found (else the whole text).
@@ -89,18 +92,158 @@ export function requirementsText(text) {
   return { text: lines.slice(start, end).join('\n'), found: true };
 }
 
+// The job itself, for the hire model's title gate: from the first duties or requirements heading to the benefits /
+// "about us" / equal-opportunity text (else the whole text). Duties count: "build dashboards in Tableau" is the job
+// using her skills even when the requirements list doesn't repeat it.
+const DUTY_HEAD = /^(#+\s*)?(responsibilities|key responsibilities|what you('| wi)?ll (do|be doing|own|work on|accomplish)|what you will do|the role|about the role|your role|in this role|role overview|job summary|position summary|summary of (the )?(role|position)|duties|essential (duties|functions)|day[- ]to[- ]day|job description|the opportunity|what you'?ll be doing|how you('ll)? (contribute|make an impact)|your impact|the work)\b/i;
+export function roleText(text) {
+  const lines = String(text || '').split('\n');
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) { const l = lines[i].trim(); if (l.length < 90 && (DUTY_HEAD.test(l) || REQ_HEAD.test(l))) { start = i; break; } }
+  if (start < 0) return { text: String(text || ''), found: false };
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) { const l = lines[i].trim(); if (l.length < 90 && END_HEAD.test(l) && !/^(#+\s*)?about (the role|you|this role)/i.test(l)) { end = i; break; } }
+  return { text: lines.slice(start, end).join('\n'), found: true };
+}
+
 // Points each reach costs when settings don't say (settings saved before Dec 2 lack these keys).
 export const REACH = { senior: 4, yearsFive: 4, phdPreferred: 4, mastersRequired: 8, modelingScience: 8, clearance: 10 };
 // Reaches adding up to this many points put a role in the Stretch section (tiers.stretchReachMin).
 export const REACH_STRETCH_MIN = 8;
 
+
+// Degrees for the hire model: { masters, phd }, each 'required' | 'preferred' | null.
+// A sentence that also accepts a bachelor's (or "equivalent experience") asks for no higher degree, unless it
+// says the higher one is preferred ("Bachelor's required, Master's preferred"). "Master's or PhD" = master's required.
+const PHD = /\bph\.?\s?d\b|doctorate|doctoral/i;
+const BACHELOR = /\b(bachelor'?s?|b\.?s\.?|b\.?a\.?|ba\/bs|bs\/ba|undergraduate|equivalent|4-year degree|four-year degree)\b/i;
+export function parseDegree(text) {
+  const out = { masters: null, phd: null };
+  const set = (k, v) => { if (v === 'required' || !out[k]) out[k] = v; };
+  let prefSection = false;
+  for (const line of String(text || '').split('\n')) {
+    const l = line.trim();
+    if (l.length <= 70 && !MASTERS.test(l) && !PHD.test(l)) {
+      if (PREF_RE.test(l)) prefSection = true;
+      else if (/requirement|qualification|must|minimum|basic|what you|you have|about you/i.test(l)) prefSection = false;
+    }
+    for (const s of sentences(l)) {
+      const ms = MASTERS.test(s), phd = PHD.test(s);
+      if (!ms && !phd) continue;
+      const pref = prefSection || PREF_RE.test(s);
+      if (BACHELOR.test(s)) {
+        if (!pref) continue;
+        if (ms) set('masters', 'preferred');
+        else set('phd', 'preferred');
+        continue;
+      }
+      if (ms) set('masters', pref ? 'preferred' : 'required');
+      else set('phd', pref ? 'preferred' : 'required');
+    }
+  }
+  return out;
+}
+
+// ---------- the hire model (Dec 2, 2026; docs/hireability-model.md) ----------
+// Score = Chance x Worth / 100. Every value here is a prior, not a measurement; settings `hire.*` override any of
+// them, and settings saved before Dec 2 (no `hire` block) use these. DECISIONS.md lists them.
+export const HIRE = {
+  herYears: 3, // her claimable years (instructor 2025-26, BI intern 2023, lab manager 2021-22): for Alex to confirm
+  gap: { R: 0.70, A: 0.97, P: 0.92, M: 1.00 }, // required, listed next to a tool she has, preferred, mentioned outside the requirements
+  yearsOver: [0.70, 0.45], // years asked over hers: +1, +2 (6+ is dropped by yearsLimits.dropFrom)
+  yearsPreferredOver: 0.90,
+  masters: { required: 0.35, preferred: 0.90 },
+  phd: { required: 0.35, preferred: 0.60 }, // PhD required on a science title (phdRolePattern) is dropped instead
+  senior: 0.85, lead: 0.75, manager: 0.60,
+  leadPattern: '\\blead(er)?\\b',
+  analyticsTitle: 'analytic|data|insight|intelligence|reporting|metric|\\bbi\\b|quant|statistic',
+  managerPattern: '\\b(manager|mgr)\\b',
+  clearance: 0.20,
+  freshness: [
+    { maxHours: 48, x: 1.00, label: 'under 48 h' },
+    { maxHours: 96, x: 0.92, label: '2-4 days' },
+    { maxHours: 168, x: 0.85, label: '4-7 days' },
+    { maxHours: 336, x: 0.70, label: '1-2 weeks' },
+    { maxHours: 504, x: 0.50, label: '2-3 weeks' },
+  ],
+  remote: 0.75, // a national applicant pool
+  staffing: 0.85, ghost: 0.50, repost: 0.85,
+  noCoreTool: 0.85, // an analyst-family title naming no SQL, BI tool or Python (full posting only)
+  noPayInCA: 0.95,
+  titleFactor: { data: 1.00, adjacent: 0.85, other: 0.70 },
+  pay: { zero: 60000, full: 140000, min: 0.25, unknown: 0.5 },
+  place: { la: 1.00, 'la-remote': 1.00, sd: 1.00, 'remote-us': 0.95, oc: 0.90, 'remote-unclear': 0.85 },
+  contract: 0.85,
+  // The title gate: a title outside the analyst / BI / data family is analyzed when its duties and requirements
+  // name gateMinSkills of these (her core skills) including gateRequire, or gateMinWithout of them in any mix.
+  // Tightened from "any 2" after the Dec 2 measurement (reports/scoring-v2-before-after-2026-12-02.md): 2 without
+  // SQL let in accounts payable, compliance and coordinator roles.
+  gateMinSkills: 2,
+  gateRequire: 'SQL',
+  gateMinWithout: 3,
+  gateSkills: [
+    { key: 'SQL', pattern: '\\bsql\\b|\\bt-sql\\b|\\bpostgres\\w*|\\bmysql\\b|sql server|\\bredshift\\b' },
+    { key: 'Tableau', pattern: '\\btableau\\b' },
+    { key: 'Power BI', pattern: '\\bpower ?bi\\b|\\bdax\\b' },
+    { key: 'Excel (pivot, XLOOKUP, Power Query)', pattern: 'pivot ?tables?|\\bpivots\\b|xlookup|vlookup|index[/ ]match|power query|advanced excel|excel \\(advanced\\)|excel (formulas|modeling|macros)' },
+    { key: 'Python', pattern: '\\bpython\\b|\\bpandas\\b' },
+    { key: 'R', pattern: '\\bR\\b(?![&/-])|\\brstudio\\b|\\btidyverse\\b', caseSensitive: true },
+    { key: 'BigQuery', pattern: '\\bbig ?query\\b' },
+    { key: 'dashboards', pattern: 'dashboard' },
+    { key: 'KPIs', pattern: '\\bkpis?\\b|key performance indicator' },
+    { key: 'data analysis', pattern: 'data analy(sis|ses|tics)|analy[sz](e|ing) (the |large |complex )?data' },
+  ],
+  // Sections: fixed numbers, set once from the Dec 2 before/after run (PROGRESS.md). Never set per run.
+  applyMinScore: 33, strongMinScore: 25, checkMinScore: 25,
+  stretchChanceBelow: 30, stretchWorthMin: 70,
+};
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+// Code defaults with the settings' `hire` block on top (one level deep for the factor maps).
+export function hireSettings(cfg) {
+  const out = { ...HIRE };
+  for (const [k, v] of Object.entries(cfg?.hire || {})) {
+    if (k.startsWith('_')) continue;
+    out[k] = isObj(v) && isObj(HIRE[k]) ? { ...HIRE[k], ...v } : v;
+  }
+  return out;
+}
+// "hire" unless the settings ask for the old points model.
+export const scoreModelOf = (cfg) => (cfg?.scoreModel === 'points' ? 'points' : 'hire');
+
+// The settings a role's page explains its score with (GET /api/job on both doors, app/server.mjs and
+// lib/cloud-api.mjs): one list, so a key can't go missing on one door ("Points by place: 0", Dec 2).
+export function jobSettings(cfg) {
+  const pick = ['payFloorAnnual', 'contractMinHourly', 'penalties', 'bonuses', 'skillsPointsMax', 'payFullScoreAnnual', 'maxAgeDays', 'tiers', 'gapPenaltyEach', 'gapPenaltyMax', 'locationPoints', 'yearsPoints', 'freshness'];
+  const { gateSkills, ...hire } = hireSettings(cfg);
+  return { ...Object.fromEntries(pick.map((k) => [k, cfg[k]])), scoreModel: scoreModelOf(cfg), hire: { ...hire, gateSkills: gateSkills.map((s) => s.key) } };
+}
+
+// Title families for the hire model's title factor: titleGroups[].family ('data' unless marked; the business or
+// ops analyst group, needsBI, is 'adjacent'), else 'other'.
+// A title in the catch-all analyst group (needsBI) that also has an analytics word ("Revenue Intelligence Analyst",
+// "Data Quality Analyst") is in her family; "Business Analyst" or "Operations Analyst" is adjacent.
+const familyOf = (g, title, H) => {
+  if (!g) return 'other';
+  if (g.family) return g.family;
+  if (!g.needsBI) return 'data';
+  return new RegExp(H.analyticsTitle, 'i').test(title) ? 'data' : 'adjacent';
+};
+export const FAMILY_LABEL = { data: 'analyst, BI or data title (her family)', adjacent: 'adjacent title', other: 'title outside the analyst family' };
+const fx = (x) => Math.round(x * 1000) / 1000;
+const DATA_WORDS = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
+
 export function makeAnalyzer(cfg) {
   const re = (p, f = 'i') => new RegExp(p, f);
-  // Switched-off title groups and title-out reasons (disabled: true) are skipped.
-  const groups = cfg.titleGroups.filter((g) => !g.disabled).map((g) => ({ ...g, re: re(g.pattern) }));
-  const outs = cfg.titleOut.filter((o) => !o.disabled).map((o) => ({ ...o, re: re(o.pattern) }));
+  const model = scoreModelOf(cfg);
+  const H = hireSettings(cfg);
+  // Entries marked `model: "hire"` or `model: "points"` apply only under that model; disabled ones never.
+  const inModel = (x) => !x.disabled && (!x.model || x.model === model);
+  const groups = cfg.titleGroups.filter(inModel).map((g) => ({ ...g, re: re(g.pattern) }));
+  const outs = cfg.titleOut.filter(inModel).map((o) => ({ ...o, re: re(o.pattern) }));
   const descOuts = (cfg.descriptionOut || []).map((o) => ({ ...o, re: re(o.pattern) }));
-  const skills = cfg.skills.map((s) => ({ ...s, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
+  const skillList = cfg.skills.filter((s) => !s.model || s.model === model);
+  const skills = skillList.map((s) => ({ ...s, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
   const senior = re(cfg.seniorPattern);
   const junior = re(cfg.juniorPattern);
   const staffing = re(cfg.staffingAgencies);
@@ -117,8 +260,17 @@ export function makeAnalyzer(cfg) {
   const pen = (key) => cfg.penalties?.[key] ?? REACH[key] ?? 0;
   const AREA = { la: 'la', 'la-remote': 'la', sd: 'sd', oc: 'oc', 'remote-us': 'remote', 'remote-unclear': 'remote' };
   const AREA_OFF = { la: 'LA switched off', sd: 'San Diego switched off', oc: 'Orange County switched off', remote: 'remote switched off' };
+  // Hire model: the gate's core skills, the gap catalog (Grow's skills plus the extra hard requirements), title words.
+  const gateSkills = (H.gateSkills || []).map((s) => ({ key: s.key, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
+  const gapNodes = model === 'hire' ? jobGapNodes(cfg.skills) : [];
+  const gapById = new Map(gapNodes.map((n) => [n.id, n]));
+  const have = model === 'hire' ? haveSkills(cfg.skills) : [];
+  const leadRe = re(H.leadPattern), managerRe = re(H.managerPattern);
+  const CORE = ['SQL', 'Tableau', 'Power BI', 'BigQuery', 'Python', 'R'];
 
   const titleGroup = (title) => groups.find((g) => g.re.test(title)) || null;
+  // `wide` outs (other professions, for the wider gate) leave analyst / BI / data titles alone ("Clinical Data Analyst" stays).
+  const outReasons = (title, fam) => outs.filter((o) => !(o.wide && fam === 'data') && o.re.test(title)).map((o) => o.reason);
 
   function skillMatch(text, reqText) {
     const matched = [], adjacent = [], gaps = [];
@@ -130,18 +282,41 @@ export function makeAnalyzer(cfg) {
     return { matched, adjacent, gaps };
   }
 
+  // Gate rule 2: which of her core skills the title and requirements name.
+  const gateHits = (title, reqText) => gateSkills.filter((s) => s.re.test(`${title}\n${reqText}`)).map((s) => s.key);
+  const gatePasses = (hits) => (hits.length >= H.gateMinSkills && (!H.gateRequire || hits.includes(H.gateRequire))) || hits.length >= (H.gateMinWithout ?? Infinity);
+  const gateNeed = () => `${H.gateMinSkills}${H.gateRequire ? ` including ${H.gateRequire}` : ''}${H.gateMinWithout ? `, or any ${H.gateMinWithout}` : ''}`;
+
+  // The cheap part of the title gate, before duplicates are folded (lib/hunt-core.mjs). Points model: a data word
+  // in the title. Hire model: a title not ruled out, and an analyst / BI / data title, or a posting whose title and
+  // requirements name enough of her core skills, or an Adzuna skills search that found them.
+  function candidate(job) {
+    const title = job.title || '';
+    if (model === 'points') return DATA_WORDS.test(title);
+    const fam = familyOf(titleGroup(title), title, H);
+    if (outReasons(title, fam).length) return false;
+    if (fam === 'data') return true;
+    // A snippet shows neither the level nor the work, so only an adjacent title (ops, business, marketing… analyst,
+    // associate, coordinator, specialist) found by an Adzuna skills search gets in on one.
+    if (job.truncated && (job.text || '').length < 1500) return fam === 'adjacent' && !!job.foundBy;
+    const text = job.text || '';
+    if (!text) return false;
+    return gatePasses(gateHits(title, roleText(text).text));
+  }
+
   // Returns the analysis object; `drop` holds reasons (empty = kept).
   function analyze(job, now = Date.now()) {
     const title = job.title || '';
     const text = job.text || '';
     const both = `${title}\n${text}`;
     const drop = [], tags = [];
-    const a = { drop, tags };
+    const a = { drop, tags, model };
 
     if (gig.test(job.company)) drop.push('AI training gig platform');
-    for (const o of outs) if (o.re.test(title)) drop.push(o.reason);
     a.group = titleGroup(title);
-    if (!a.group) drop.push('title not a target');
+    a.family = familyOf(a.group, title, H);
+    drop.push(...outReasons(title, a.family));
+    if (model === 'points' && !a.group) drop.push('title not a target');
     a.titleMatched = !!a.group && !drop.some((r) => r === 'AI training gig platform');
 
     if (job.employment === 'intern') drop.push('fellowship, internship or program');
@@ -211,16 +386,33 @@ export function makeAnalyzer(cfg) {
     a.modelingScience = a.modelingHeavy && phdRole.test(title);
     if (a.modelingScience) reach('stretch: modeling-heavy science role', 'modeling-heavy science role', 'modelingScience');
     else if (a.modelingHeavy) tags.push('modeling-heavy');
-    a.noCoreTool = !a.snippet && !a.skills.matched.some((k) => ['SQL', 'Tableau', 'Power BI', 'BigQuery', 'Python', 'R'].includes(k));
-    if (a.noCoreTool) tags.push('no SQL, BI tool or Python named');
-    if (a.group?.needsBI) {
-      const m = new Set(a.skills.matched);
-      const bi = ['Tableau', 'Power BI', 'BigQuery', 'Python', 'dashboards'].some((k) => m.has(k)) || a.skills.gaps.includes('Looker / LookML');
-      if (!(m.has('SQL') && bi)) {
-        // A 500-character snippet can't show the tools; keep analytics-titled ones and say so.
-        if (a.snippet && /analytic|insight|data|reporting|intelligence/i.test(title)) tags.push('check: SQL and BI not confirmed');
-        else drop.push('business or ops analyst without SQL plus BI');
+    a.noCoreTool = !a.snippet && !a.skills.matched.some((k) => CORE.includes(k));
+    if (model === 'points') {
+      if (a.noCoreTool) tags.push('no SQL, BI tool or Python named');
+      if (a.group?.needsBI) {
+        const m = new Set(a.skills.matched);
+        const bi = ['Tableau', 'Power BI', 'BigQuery', 'Python', 'dashboards'].some((k) => m.has(k)) || a.skills.gaps.includes('Looker / LookML');
+        if (!(m.has('SQL') && bi)) {
+          // A 500-character snippet can't show the tools; keep analytics-titled ones and say so.
+          if (a.snippet && /analytic|insight|data|reporting|intelligence/i.test(title)) tags.push('check: SQL and BI not confirmed');
+          else drop.push('business or ops analyst without SQL plus BI');
+        }
       }
+    } else {
+      // The title gate, rule 2 (needsBI folds into it): a title outside the analyst / BI / data family must name
+      // enough of her core skills (gatePasses). Rule 3: a manager title asking more than her years + 1 is out.
+      a.gate = gateHits(title, roleText(text).text);
+      if (a.family !== 'data') {
+        if (a.snippet) {
+          if (a.family === 'adjacent' && job.foundBy) a.gateNote = `Adzuna's skills search found "${job.foundBy}" in the full posting`;
+          else drop.push("title outside the analyst family, and a snippet can't show her skills");
+        } else if (!text) drop.push('title outside the analyst family, and no posting text to check her skills');
+        else if (!gatePasses(a.gate)) drop.push(`title outside the analyst family naming ${a.gate.length ? a.gate.join(', ') : 'none'} of her core skills (needs ${gateNeed()})`);
+      }
+      if (a.noCoreTool && a.family === 'data') tags.push('no SQL, BI tool or Python named');
+      a.manager = managerRe.test(title);
+      if (a.manager && a.years != null && a.years > H.herYears + 1) drop.push(`people-manager title asking ${a.years}+ years`);
+      a.degree = parseDegree(text);
     }
     if (clearance && clearance.test(both)) reach('stretch: security clearance required', 'security clearance required', 'clearance');
     for (const o of descOuts) if (o.re.test(text)) drop.push(o.reason);
@@ -236,11 +428,16 @@ export function makeAnalyzer(cfg) {
     if (!pay && (a.loc === 'la' || a.loc === 'la-remote' || a.loc === 'sd' || a.loc === 'oc')) tags.push('no pay range listed');
 
     a.reachPoints = a.reach.reduce((t, r) => t + r.points, 0);
-    a.stretch = a.reach.length > 0 && a.reachPoints >= (cfg.tiers.stretchReachMin ?? REACH_STRETCH_MIN);
-    a.score = score(job, a);
     // A snippet (Adzuna's first 500 characters, mostly "About us") can't show the requirements, so the
     // score rests on title, pay, place and freshness. Say which fit checks couldn't run.
     a.unchecked = a.snippet ? uncheckedOnSnippet(a) : [];
+    if (model === 'hire') {
+      a.stretch = false;
+      a.score = hireScore(job, a, req);
+      return a;
+    }
+    a.stretch = a.reach.length > 0 && a.reachPoints >= (cfg.tiers.stretchReachMin ?? REACH_STRETCH_MIN);
+    a.score = score(job, a);
     if (a.snippet) a.score.parts.push({ label: `fit unverified: only ${text.length} characters of the posting, so ${a.unchecked.join(', ')} unknown`, points: 0 });
     return a;
   }
@@ -250,8 +447,123 @@ export function makeAnalyzer(cfg) {
     if (a.years == null) out.push('years asked');
     out.push('tools asked', 'skill gaps');
     if (!a.phd && !a.masters) out.push('degree asked');
-    if (a.group?.needsBI) out.push('SQL plus a BI tool');
+    if (model === 'points' && a.group?.needsBI) out.push('SQL plus a BI tool');
     return out;
+  }
+
+  // ---------- hire model: Chance x Worth ----------
+  // Each factor is its own line { side: 'chance' | 'worth', key, label, x }; a gap also carries gap (its id),
+  // sev (R, P or A) and tree (a Grow skill, so Grow can plan it; false for SAP, CPA and the like).
+  function hireScore(job, a, req) {
+    const factors = [];
+    const f = (side, key, label, x, extra = {}) => factors.push({ side, key, label, x: fx(x), ...extra });
+    const title = job.title || '';
+    const snip = a.snippet;
+
+    // Chance: the title against her resume headline (recruiters and ATS screen titles), then its level.
+    f('chance', 'title', `title: ${FAMILY_LABEL[a.family]}${a.group ? ` (${a.group.name})` : ''}`, H.titleFactor[a.family] ?? 1);
+    if (leadRe.test(title)) f('chance', 'lead', 'lead title', H.lead);
+    else if (a.senior) f('chance', 'senior', 'senior title', H.senior);
+    if (a.manager) f('chance', 'manager', 'manager title', H.manager);
+
+    // Gaps (full posting only), read line by line the way Grow reads them: required, next to a tool she has, preferred.
+    a.gapSev = {};
+    if (!snip && job.text) {
+      const needs = jobNeeds(job, gapNodes, have) || {};
+      const order = { R: 0, A: 1, P: 2, M: 3 };
+      for (const [id, sev] of Object.entries(needs).sort((x, y) => order[x[1]] - order[y[1]])) {
+        const n = gapById.get(id);
+        const name = n.cfgKey || n.name;
+        a.gapSev[name] = sev;
+        if (sev === 'M') continue;
+        const how = sev === 'R' ? 'required' : sev === 'P' ? 'preferred' : 'listed next to a tool she has';
+        f('chance', 'gap', `missing ${name} (${how})`, H.gap[sev], { gap: id, sev, tree: !!n.tree });
+      }
+      // The card's "gap:" chips: required, preferred and alternative gaps (not mere mentions).
+      a.skills.gaps = Object.entries(a.gapSev).filter(([, s]) => s !== 'M').map(([k]) => k);
+      // Coverage is shown, never scored: asking for fewer things costs nothing.
+      const reqLines = `${title}\n${req.text}`;
+      const asked = skills.filter((s) => s.has === true && s.re.test(reqLines)).map((s) => s.key);
+      const missing = Object.entries(a.gapSev).filter(([, s]) => s === 'R' || s === 'P').map(([k]) => k);
+      a.coverage = { asked: asked.length + missing.length, has: asked.length, hasKeys: asked, missing };
+    }
+
+    // Years over hers, degrees, clearance (as far as the text shows them).
+    if (a.years != null && a.years > H.herYears) {
+      const over = a.years - H.herYears;
+      const arr = H.yearsOver;
+      const x = arr[over - 1] ?? arr[arr.length - 1] * 0.7 ** (over - arr.length);
+      f('chance', 'years', `asks ${a.years}+ years (hers: ${H.herYears})`, x);
+    }
+    if (a.yearsPreferred != null && a.yearsPreferred > H.herYears && a.yearsPreferred > (a.years ?? 0)) f('chance', 'yearsPreferred', `prefers ${a.yearsPreferred}+ years (hers: ${H.herYears})`, H.yearsPreferredOver);
+    if (a.degree?.masters) f('chance', 'masters', `master's ${a.degree.masters}`, H.masters[a.degree.masters]);
+    else if (a.degree?.phd && !(a.degree.phd === 'required' && phdRole.test(title))) f('chance', 'phd', `PhD ${a.degree.phd}`, H.phd[a.degree.phd]);
+    if (a.tags.includes('stretch: security clearance required')) f('chance', 'clearance', 'security clearance required', H.clearance);
+    if (a.noCoreTool && a.family === 'data') f('chance', 'noCoreTool', 'no SQL, BI tool or Python named', H.noCoreTool);
+
+    // Freshness, applicant pool, who posted it.
+    const fr = H.freshness.find((s) => a.ageHours <= s.maxHours) || H.freshness[H.freshness.length - 1];
+    f('chance', 'fresh', `fresh: ${fr.label} (${a.ageBasis})`, fr.x);
+    if (String(a.loc).startsWith('remote')) f('chance', 'remote', 'remote: a national applicant pool', H.remote);
+    if (a.staffing) f('chance', 'staffing', 'staffing agency', H.staffing);
+    if (a.ghost) f('chance', 'ghost', 'talent-pipeline or evergreen wording', H.ghost);
+    if (job.repost) f('chance', 'repost', 'repost of an older listing', H.repost);
+    if (a.tags.includes('no pay range listed')) f('chance', 'noPayInCA', 'no pay range (California requires one)', H.noPayInCA);
+    if (snip) f('chance', 'unverified', `fit unverified: only ${(job.text || '').length} characters of the posting, so ${a.unchecked.join(', ')} unknown`, 1);
+
+    // Worth: pay, place, contract.
+    const p = job.pay;
+    if (p?.annualMax) {
+      const mid = p.annualMin ? (p.annualMin + p.annualMax) / 2 : p.annualMax;
+      f('worth', 'pay', `pay: midpoint $${Math.round(mid / 1000)}k${p.predicted ? ' (Adzuna estimate)' : ''}`, payFactor(mid), { mid, payKind: p.predicted ? 'estimate' : 'posted' });
+    } else {
+      // Filled in from the run's median for the same title class once every role is scored (imputePay).
+      f('worth', 'pay', 'pay: not listed (estimated)', H.pay.unknown, { payKind: 'none' });
+    }
+    if (a.loc) f('worth', 'place', `place: ${a.loc}`, H.place[a.loc] ?? 1);
+    if (a.tags.includes('contract')) f('worth', 'contract', 'contract', H.contract);
+    return totals(factors, snip);
+  }
+
+  function payFactor(mid) {
+    const { zero, full, min } = H.pay;
+    return Math.max(min, Math.min(1, (mid - zero) / (full - zero)));
+  }
+
+  function totals(factors, snip) {
+    const prod = (side) => factors.filter((x) => x.side === side).reduce((t, x) => t * x.x, 1);
+    const chance = Math.round(100 * prod('chance'));
+    const worth = Math.round(100 * prod('worth'));
+    return { model: 'hire', total: Math.round((chance * worth) / 100), chance, worth, chanceAtMost: !!snip, factors, parts: [] };
+  }
+
+  // Unknown pay: the median posted (or Adzuna-estimated) pay of the kept roles in the same title class (Grow's
+  // classes), else hire.pay.unknown. jobs: analyzed, kept roles ({ title, a }). `given`: a run's saved medians
+  // (re-scoring one role later). Returns { classId: { median, n } }.
+  function imputePay(jobs, given = null) {
+    if (model !== 'hire') return null;
+    let byClass = given;
+    if (!byClass) {
+      const lists = {};
+      for (const j of jobs) {
+        const pf = j.a.score.factors.find((x) => x.key === 'pay');
+        if (pf?.mid) (lists[classOf(j.title)] ||= []).push(pf.mid);
+      }
+      byClass = Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, { median: median(v), n: v.length }]));
+    }
+    for (const j of jobs) {
+      const pf = j.a.score.factors.find((x) => x.key === 'pay');
+      if (!pf || pf.payKind !== 'none') continue;
+      const m = byClass[classOf(j.title)];
+      if (m?.median) {
+        pf.x = fx(payFactor(m.median));
+        pf.estMid = m.median;
+        pf.label = `pay: not listed (estimated $${Math.round(m.median / 1000)}k, the median of ${m.n} kept roles in this title class)`;
+      } else pf.label = `pay: not listed (estimated at x${H.pay.unknown}: no pay median for this title class)`;
+      j.a.score = totals(j.a.score.factors, j.a.score.chanceAtMost);
+      if (j.score) j.score = j.a.score;
+    }
+    return byClass;
   }
 
   function score(job, a) {
@@ -260,7 +572,7 @@ export function makeAnalyzer(cfg) {
     if (a.group) add(`title: ${a.group.name}`, a.group.points);
     if (junior.test(job.title || '')) add('title: entry or associate level', cfg.juniorBonus);
 
-    const sw = Object.fromEntries(cfg.skills.map((s) => [s.key, s.weight]));
+    const sw = Object.fromEntries(skillList.map((s) => [s.key, s.weight]));
     let sp = a.skills.matched.reduce((t, k) => t + (sw[k] || 0), 0) + a.skills.adjacent.reduce((t, k) => t + (sw[k] || 0) / 2, 0);
     sp = Math.min(cfg.skillsPointsMax, sp);
     add(`skills: ${a.skills.matched.slice(0, 6).join(', ')}${a.skills.matched.length > 6 ? '…' : ''}`, sp);
@@ -298,8 +610,18 @@ export function makeAnalyzer(cfg) {
     return { total, parts };
   }
 
-  function tier(a, status) {
+  function tier(a) {
     const t = cfg.tiers;
+    if (model === 'hire') {
+      const s = a.score;
+      // Snippet roles are never "apply" or "strong": their fit is unverified until the full posting is read.
+      if (a.snippet) return s.total >= H.checkMinScore ? 'check' : 'more';
+      // Long shots: low odds but well worth having, shown so she can choose.
+      if (s.chance < H.stretchChanceBelow) return s.worth >= H.stretchWorthMin ? 'stretch' : 'more';
+      if (s.total >= H.applyMinScore && a.ageHours <= t.applyTodayMaxAgeHours) return 'apply';
+      if (s.total >= H.strongMinScore) return 'strong';
+      return 'more';
+    }
     // Snippet roles are never "apply" or "strong": their fit is unverified until the full posting is read.
     if (a.snippet) return a.score.total >= (t.checkMinScore ?? t.stretchMinScore) ? 'check' : 'more';
     if (a.stretch) return a.score.total >= t.stretchMinScore ? 'stretch' : 'more';
@@ -308,5 +630,22 @@ export function makeAnalyzer(cfg) {
     return 'more';
   }
 
-  return { analyze, tier, titleGroup, skillMatch, loc };
+  return { analyze, tier, titleGroup, skillMatch, loc, candidate, imputePay, model, hire: H };
 }
+
+// The job score's gap catalog: Grow's skills she doesn't have (one source of gaps; statistics, which her degree
+// covers, is not a gap) plus settings skills with has: false that Grow has no node for (SAP, CPA, a required
+// language…: hard requirements no learning step fixes), marked tree: false.
+export function jobGapNodes(cfgSkills = []) {
+  const nodes = compileNodes(null, cfgSkills);
+  const inTree = new Set(nodes.map((n) => n.cfgKey).filter(Boolean));
+  const tree = nodes.filter((n) => !n.owned && !n.baseLevel).map((n) => ({ ...n, tree: true }));
+  const extra = cfgSkills.filter((s) => s.has === false && !inTree.has(s.key)).map((s) => {
+    let rx;
+    try { rx = new RegExp(s.pattern, s.caseSensitive ? '' : 'i'); } catch { rx = /$^/; }
+    return { id: `x-${s.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, name: s.key, cfgKey: s.key, re: rx, altKeys: s.alt || [], owned: false, tree: false };
+  });
+  return [...tree, ...extra];
+}
+
+const median = (xs) => { const s = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };

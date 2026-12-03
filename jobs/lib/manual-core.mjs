@@ -84,6 +84,7 @@ export function manualRole(input, cfg, { now = new Date(), posting = null } = {}
   const leftOut = j.a.drop.slice();
   j.a.drop = [];
   if (leftOut.length && scored) j.a.tags = [...j.a.tags, `the finder would leave it out: ${leftOut[0]}`];
+  an.imputePay([j], {}); // hire model: no run to take a pay median from, so an unlisted pay counts at the middle (x0.5)
   j.score = scored ? j.a.score : { total: 0, parts: [] };
   j.tier = scored ? (leftOut.length ? 'more' : an.tier(j.a)) : 'manual';
   j.payText = payText(j.pay);

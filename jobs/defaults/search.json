@@ -1,5 +1,140 @@
 {
  "_about": "Neutral settings for the public web build. Your own settings, skills and resume arrive from your account after you sign in.",
+ "scoreModel": "hire",
+ "hire": {
+  "_about": "Scoring v2 (Dec 2, 2026; docs/hireability-model.md): score = Chance x Worth / 100. Every number here is a prior, not a measurement (DECISIONS.md #18). herYears is a fact about her for Alex to confirm: her dated roles are Data Analytics Instructor (2025-2026), Business Intelligence Engineer Intern (2023) and Research Lab Manager (2021-2022); how an internship and teaching count is the employer's call. Sections use applyMinScore, strongMinScore and checkMinScore, fixed numbers set once from the Dec 2 before/after run (PROGRESS.md).",
+  "herYears": 3,
+  "gap": {
+   "R": 0.7,
+   "A": 0.97,
+   "P": 0.92,
+   "M": 1
+  },
+  "yearsOver": [
+   0.7,
+   0.45
+  ],
+  "yearsPreferredOver": 0.9,
+  "masters": {
+   "required": 0.35,
+   "preferred": 0.9
+  },
+  "phd": {
+   "required": 0.35,
+   "preferred": 0.6
+  },
+  "senior": 0.85,
+  "lead": 0.75,
+  "manager": 0.6,
+  "leadPattern": "\\blead(er)?\\b",
+  "analyticsTitle": "analytic|data|insight|intelligence|reporting|metric|\\bbi\\b|quant|statistic",
+  "managerPattern": "\\b(manager|mgr)\\b",
+  "clearance": 0.2,
+  "freshness": [
+   {
+    "maxHours": 48,
+    "x": 1,
+    "label": "under 48 h"
+   },
+   {
+    "maxHours": 96,
+    "x": 0.92,
+    "label": "2-4 days"
+   },
+   {
+    "maxHours": 168,
+    "x": 0.85,
+    "label": "4-7 days"
+   },
+   {
+    "maxHours": 336,
+    "x": 0.7,
+    "label": "1-2 weeks"
+   },
+   {
+    "maxHours": 504,
+    "x": 0.5,
+    "label": "2-3 weeks"
+   }
+  ],
+  "remote": 0.75,
+  "staffing": 0.85,
+  "ghost": 0.5,
+  "repost": 0.85,
+  "noCoreTool": 0.85,
+  "noPayInCA": 0.95,
+  "titleFactor": {
+   "data": 1,
+   "adjacent": 0.85,
+   "other": 0.7
+  },
+  "pay": {
+   "zero": 60000,
+   "full": 140000,
+   "min": 0.25,
+   "unknown": 0.5
+  },
+  "place": {
+   "la": 1,
+   "la-remote": 1,
+   "sd": 1,
+   "remote-us": 0.95,
+   "oc": 0.9,
+   "remote-unclear": 0.85
+  },
+  "contract": 0.85,
+  "gateMinSkills": 2,
+  "gateRequire": "SQL",
+  "gateMinWithout": 3,
+  "gateSkills": [
+   {
+    "key": "SQL",
+    "pattern": "\\bsql\\b|\\bt-sql\\b|\\bpostgres\\w*|\\bmysql\\b|sql server|\\bredshift\\b"
+   },
+   {
+    "key": "Tableau",
+    "pattern": "\\btableau\\b"
+   },
+   {
+    "key": "Power BI",
+    "pattern": "\\bpower ?bi\\b|\\bdax\\b"
+   },
+   {
+    "key": "Excel (pivot, XLOOKUP, Power Query)",
+    "pattern": "pivot ?tables?|\\bpivots\\b|xlookup|vlookup|index[/ ]match|power query|advanced excel|excel \\(advanced\\)|excel (formulas|modeling|macros)"
+   },
+   {
+    "key": "Python",
+    "pattern": "\\bpython\\b|\\bpandas\\b"
+   },
+   {
+    "key": "R",
+    "pattern": "\\bR\\b(?![&/-])|\\brstudio\\b|\\btidyverse\\b",
+    "caseSensitive": true
+   },
+   {
+    "key": "BigQuery",
+    "pattern": "\\bbig ?query\\b"
+   },
+   {
+    "key": "dashboards",
+    "pattern": "dashboard"
+   },
+   {
+    "key": "KPIs",
+    "pattern": "\\bkpis?\\b|key performance indicator"
+   },
+   {
+    "key": "data analysis",
+    "pattern": "data analy(sis|ses|tics)|analy[sz](e|ing) (the |large |complex )?data"
+   }
+  ],
+  "applyMinScore": 33,
+  "strongMinScore": 25,
+  "checkMinScore": 25,
+  "stretchChanceBelow": 30,
+  "stretchWorthMin": 70
+ },
  "payFloorAnnual": 80000,
  "payFullScoreAnnual": 110000,
  "payZeroScoreAnnual": 70000,
@@ -46,6 +181,13 @@
    "points": 16,
    "needsBI": true,
    "pattern": "\\b(business|operations|strategy|systems|business systems|strategy and operations|bizops|pricing|supply chain|merchandising|planning|finance|financial|risk|fraud|compliance|research|ecommerce|e-commerce|crm|lifecycle|retention|performance|program|data) analyst\\b|\\banalyst\\b"
+  },
+  {
+   "name": "adjacent business titles",
+   "model": "hire",
+   "family": "adjacent",
+   "points": 0,
+   "pattern": "\\b(ops|operations|business|marketing|product|research|program|insights|reporting|strategy|strategic) (analyst|associate|coordinator|specialist)\\b"
   }
  ],
  "juniorPattern": "\\b(junior|jr\\.?|entry[- ]level|associate|analyst i\\b|scientist i\\b| i$|new grad|early career)",
@@ -77,11 +219,65 @@
   },
   {
    "reason": "too senior (title)",
-   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner|manager|mgr)\\b"
+   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner|manager|mgr)\\b",
+   "model": "points"
   },
   {
    "reason": "not a data role",
    "pattern": "\\b(software engineer|backend|front[- ]end|full[- ]stack|devops|site reliability|security analyst|soc analyst|cyber|penetration|network|it support|help ?desk|recruiter|designer|nurse|physician|pharmacist|therapist|counsel|attorney|paralegal|accountant|bookkeeper|payroll|machine learning engineer|ml engineer|research scientist|applied scientist|ai engineer|mlops|data engineer|database administrator|dba|platform engineer|cloud engineer|investment analyst|enforcement|threat|trust (and|&) safety|investigator|engineering analyst|structural analyst|stress analyst|thermal analyst|propulsion analyst|thermofluids|equity research|credit analyst|underwriter|actuar\\w*|claims|loan|investment banking|private equity|venture)\\b"
+  },
+  {
+   "reason": "too senior (title)",
+   "model": "hire",
+   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner)\\b"
+  },
+  {
+   "reason": "other profession: software, devops or hardware engineering",
+   "pattern": "\\b(engineer|engineering|developer|programmer|architect|sre|devops|firmware)\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: sales or account management",
+   "pattern": "\\b(sales (representative|rep|associate|executive|consultant|specialist|manager|director|lead|engineer|development)|account (manager|executive|director|representative|rep|lead)|inside sales|outside sales|business development|customer success manager|territory manager)\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: nursing, clinical or medical",
+   "pattern": "\\b(nurse|nursing|rn|lvn|lpn|cna|physician|surgeon|doctor|dentist|dental|hygienist|pharmac\\w*|therapist|therapy|clinician|medical assistant|patient care|caregiver|phlebotom\\w*|radiolog\\w*|sonograph\\w*|paramedic|emt|psychologist|psychiatr\\w*|counselor|social worker|veterinar\\w*|clinical (research )?(coordinator|associate|specialist|director|manager|lead|scientist|nurse|supervisor|educator))\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: legal",
+   "pattern": "\\b(attorney|lawyer|counsel|paralegal|legal (assistant|secretary|specialist|analyst)|litigation)\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: trades, drivers or warehouse",
+   "pattern": "\\b(driver|delivery (driver|associate|helper|person)|courier|warehouse|forklift|picker|packer|loader|mover|janitor|custodian|housekeep\\w*|electrician|plumber|carpenter|welder|mechanic|hvac|technician|installer|maintenance (worker|technician|mechanic)|construction (worker|laborer|superintendent|foreman)|laborer|operator|assembler|fabricator|machinist|landscap\\w*|security (guard|officer))\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: retail or food service",
+   "pattern": "\\b(cashier|barista|server|bartender|cook|chef|dishwasher|hostess|crew member|team member|store (manager|associate|lead)|retail (associate|clerk|sales)|sales associate|stocker|merchandiser|food service|restaurant|shift (lead|supervisor|manager)|valet)\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: recruiting",
+   "pattern": "\\b(recruit\\w*|talent acquisition|sourcer|sourcing specialist)\\b",
+   "model": "hire",
+   "wide": true
+  },
+  {
+   "reason": "other profession: design or creative",
+   "pattern": "\\b(design\\w*|ux|ui|graphic|creative director|art director|illustrator|animator|copywriter|video editor|photographer|motion)\\b",
+   "model": "hire",
+   "wide": true
   }
  ],
  "seniorPattern": "\\b(senior|sr\\.?|lead|level iii|iii\\b|level 3)",
@@ -606,6 +802,75 @@
    "pattern": "\\balteryx\\b",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "SAP",
+   "pattern": "\\bSAP\\b",
+   "caseSensitive": true,
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "Oracle / NetSuite",
+   "pattern": "\\boracle\\b|\\bnetsuite\\b",
+   "alt": [
+    "SQL"
+   ],
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "Workday (HR and finance system)",
+   "pattern": "\\bWorkday\\b",
+   "caseSensitive": true,
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "Epic (health records)",
+   "pattern": "\\bEpic\\b(?! Games)|Epic Clarity|\\bCaboodle\\b|\\bCogito\\b",
+   "caseSensitive": true,
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "Google Ads",
+   "pattern": "google ads|adwords|\\bsa360\\b|search ads 360|\\bdv360\\b",
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "Six Sigma",
+   "pattern": "six sigma|lean sigma|\\b(green|black) belt\\b",
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "PMP",
+   "pattern": "\\bpmp\\b|project management professional",
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "CPA",
+   "pattern": "certified public accountant|\\bcpa (licen[sc]e|licensure|certificat\\w*|designation|exam|eligib\\w*|required|preferred)\\b|\\b(active|licensed|current|valid) cpa\\b|\\bcpa ?(\\/|or|,) ?cma\\b",
+   "weight": 0,
+   "has": true,
+   "model": "hire"
+  },
+  {
+   "key": "a second language",
+   "pattern": "\\b(fluen(t|cy)|bilingual|proficien(t|cy)|native|business[- ]level|conversational) (in |with )?(spanish|mandarin|chinese|cantonese|japanese|korean|french|german|portuguese|vietnamese|tagalog|arabic|hindi|russian|italian|armenian|farsi|persian)\\b|\\bbilingual\\b|\\b(spanish|mandarin|chinese|cantonese|japanese|korean|french|german|portuguese|vietnamese|tagalog|arabic|hindi|russian|italian|armenian|farsi|persian)[- ](speaking|fluency|proficiency|language skills?)\\b",
+   "weight": 0,
+   "has": true,
+   "model": "hire"
   }
  ],
  "industries": [
@@ -673,7 +938,16 @@
   "distanceKm": 50,
   "pages": 3,
   "resultsPerPage": 50,
-  "_note": "title_only matches every word in the job title. where is a list: each place costs 1 call per term per 50 results; the plan allows 500 calls a day."
+  "_note": "title_only matches every word in the job title. where is a list: each place costs 1 call per term per 50 results; the plan allows 500 calls a day.",
+  "fullText": {
+   "what": [
+    "SQL Tableau",
+    "SQL dashboards",
+    "SQL Power BI"
+   ],
+   "pages": 3,
+   "_note": "Hire model only: full-text searches (every word anywhere in the posting) that find non-analyst titles using her skills. Search terms only. Each term costs 1 call per place per 50 results."
+  }
  },
  "usajobs": {
   "location": [

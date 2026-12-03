@@ -14,6 +14,7 @@ import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
 import { validatePaste, pasteEntry, withPastedText } from './posting-text-core.mjs';
+import { jobSettings } from './analyze.mjs';
 import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
 import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
 import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-core.mjs';
@@ -85,7 +86,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   const added = () => { const roles = manualRoles(); return { roles: withStatus(manualRun()), counts: addedCounts(roles) }; };
   // Full postings she pasted for snippet roles: postings/{id}. Runs are shown with them applied.
   const pastedStore = () => ({ version: 1, byId: Object.fromEntries([...M.postings].map(([id, d]) => [id, unpack(d.v)]).filter(([, e]) => e && e.text)) });
-  const pastedJobs = (run, jobs = run.jobs) => (run.stamp === 'manual' || !M.postings.size ? jobs : withPastedText(jobs, pastedStore(), search(), { runAt: run.runAt }));
+  const pastedJobs = (run, jobs = run.jobs) => (run.stamp === 'manual' || !M.postings.size ? jobs : withPastedText(jobs, pastedStore(), search(), { runAt: run.runAt, payByClass: run.payByClass }));
   // `raw` = the role as the run saved it; `j` = with any pasted posting applied.
   async function findJob(stamp, id) {
     const run = stamp === 'manual' ? manualRun() : await loadRun(stamp);
@@ -378,7 +379,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
         job: { ...job, text: j.text || '' }, packet, auto, legacy: false, people: peopleLinks(j.company, M.resume.has('main') ? fromDoc(mainDoc()) : null),
         resume: { folder, versions: versionsIn(folder), draft: !!folder && !!M.tailor.get(folder)?.draft },
         highlight: cfg.skills.map((s) => ({ key: s.key, pattern: s.pattern, flags: s.caseSensitive ? 'g' : 'gi', has: s.has })),
-        settings: { payFloorAnnual: cfg.payFloorAnnual, contractMinHourly: cfg.contractMinHourly, penalties: cfg.penalties, bonuses: cfg.bonuses, skillsPointsMax: cfg.skillsPointsMax, payFullScoreAnnual: cfg.payFullScoreAnnual, maxAgeDays: cfg.maxAgeDays, tiers: cfg.tiers, gapPenaltyEach: cfg.gapPenaltyEach, gapPenaltyMax: cfg.gapPenaltyMax, locationPoints: cfg.locationPoints, yearsPoints: cfg.yearsPoints, freshness: cfg.freshness },
+        settings: jobSettings(cfg),
       };
     },
     'POST /api/tracker': async ({ body }) => {
@@ -415,7 +416,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       const data = { v: pack(entry), id: entry.id, hash: hashOf(entry), pastedAt: entry.pastedAt, ...touch() };
       await db.set(`postings/${docId(entry.id)}`, data);
       M.postings.set(entry.id, data);
-      const j = withPastedText([raw], pastedStore(), search(), { runAt: run.runAt })[0];
+      const j = withPastedText([raw], pastedStore(), search(), { runAt: run.runAt, payByClass: run.payByClass })[0];
       return { ok: true, job: withStatus({ ...run, jobs: [j] })[0] };
     },
     'GET /api/grow': () => ({ grow: growDoc(), settings: growSettings(search() || {}) }),

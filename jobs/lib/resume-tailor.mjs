@@ -283,7 +283,8 @@ export function buildSuggestions({ job, doc, cfg, packetMd = null, sourceText = 
   // 6. The header city is no longer a suggestion: it follows the job automatically (cityFollowsJob below).
 
   // ---------- from a Claude packet ----------
-  let gaps = (job.gaps || []).map((g) => `${g}: asked for, not on your resume.`);
+  const how = { R: 'required', P: 'preferred', A: 'listed next to a tool you have' };
+  let gaps = (job.gaps || []).map((g) => `${g}: ${how[job.gapSev?.[g]] ? `${how[job.gapSev[g]]}, ` : 'asked for, '}not on your resume.`);
   if (packetMd) {
     const pk = parsePacket(packetMd);
     const items = [

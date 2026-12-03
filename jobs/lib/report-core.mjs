@@ -26,6 +26,18 @@ export function cardData(j) {
     age: j.a.ageHours, ageText: ageText(j.a.ageHours), ageBasis: j.a.ageBasis, years: j.a.years, matched: j.a.skills.matched, adjacent: j.a.skills.adjacent,
     gaps: j.a.skills.gaps, tags: j.a.tags, url: j.url, apply: j.applyUrl, prep: j.prepHref || '', status: j.status || 'new', isNew: !!j.isNew, source: j.source,
     evidence: j.a.evidence || 'full', unchecked: j.a.unchecked || [], textFrom: j.a.textFrom || null,
+    ...hireFields(j),
+  };
+}
+
+// Hire model (Dec 2): Chance and Worth with every factor line ({ side, key, label, x, gap?, sev?, tree? }), what the
+// posting asks vs what she has (shown, never scored), each gap's class and the title family. Points runs: scoreModel only.
+function hireFields(j) {
+  const s = j.score || {};
+  if (s.model !== 'hire') return { scoreModel: 'points' };
+  return {
+    scoreModel: 'hire', chance: s.chance, worth: s.worth, chanceAtMost: !!s.chanceAtMost, factors: s.factors || [],
+    coverage: j.a.coverage || null, gapSev: j.a.gapSev || {}, family: j.a.family || null, gateNote: j.a.gateNote || null,
   };
 }
 
@@ -35,4 +47,5 @@ export const appJob = (j) => ({
   ...cardData(j), key: j.key, firstThisRun: !!j.firstThisRun, prepPath: j.prepPath || '', text: j.text || '', postedAt: j.postedAt || null, firstSeen: j.firstSeen || null,
   locations: j.locations, employment: j.employment, payMin: j.pay?.annualMin || 0, companySlug: j.companySlug, alsoListed: j.alsoListed || [],
   yearsPreferred: j.a.yearsPreferred, snippet: !!j.a.snippet, reqFound: !!j.a.reqFound, phd: j.a.phd || null, masters: !!j.a.masters, modeling: j.a.modeling || 0,
+  ...(j.foundBy ? { foundBy: j.foundBy } : {}),
 });

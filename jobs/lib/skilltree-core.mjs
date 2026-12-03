@@ -1,14 +1,16 @@
 // Grow (the skill tree): which gaps to fill first, measured on her own latest run. Browser-safe (no node: imports),
 // so the desktop server, the web door (cloud-api.mjs) and the page all run the same arithmetic.
 // The model in one paragraph (full write-up with the evidence: docs/skill-tree.md):
-//   1. Each posting gets a niceness N (0-100) from pay, title fit, place and seniority, times a trust factor for red flags
-//      and a knockout factor for asks no skill fixes (degree, PhD, clearance).
-//   2. Each gap a posting names keeps only part of her odds: factors required 0.75, preferred 0.93, listed next to a
-//      tool she has 0.98, mentioned outside the requirements 0.99, under a soft cap: odds = 0.5 + 0.5 x product, so one
-//      required gap costs 12.5% and preferred 3.5% (the research's suggested 0.85 / 0.97), and all of them at most half.
+//   1. Each posting's niceness N (0-100) is its Worth from the job score (pay x place x contract; the lens reweights pay
+//      and place). Runs scored before Dec 2 (points model) fall back to reading pay, title, place and years from the
+//      score lines.
+//   2. Its odds start from the job score's Chance without the gaps Grow can plan (title, years, degree, freshness,
+//      remote, staffing… and gaps outside the tree such as SAP or CPA all stay in). Each tree gap then keeps part of
+//      them, the same factors as the job score: required 0.70, preferred 0.92, listed next to a tool she has 0.97,
+//      mentioned outside the requirements 1.00. Plain product, no cap: one gap model explains both (Dec 2).
 //   3. A proof level restores part of the lost odds: credibility c by level and kind of skill (Built is worth nearly as
 //      much as a certificate, on purpose: no study shows certificates beat projects for analyst hiring).
-//   4. Value of a set of levels = sum over postings of N/100 x reach, where reach = the product of the kept odds.
+//   4. Value of a set of levels = sum over postings of N/100 x reach, where reach = base odds x the product of the kept odds.
 //      Summing per posting (not per skill) means stacks that come together (dbt + Snowflake) are never counted twice.
 //   5. Hours: quests (learn, build, prove) with author-estimated hours, shrunk by her closest existing skill (at most
 //      halved). Quests shared by two skills count once, prerequisites are pulled in.
@@ -21,19 +23,20 @@ import { NODES, QUESTS, BRANCHES, CLASSES, PROFILES, PROFILE_LABEL, LEVEL_NAMES 
 export { NODES, QUESTS, BRANCHES, CLASSES, PROFILES, PROFILE_LABEL, LEVEL_NAMES };
 
 export const MODEL = {
-  keep: { R: 0.75, P: 0.93, A: 0.98, M: 0.99 },
-  maxLoss: 0.5,
-  knockout: 0.35,
+  // The job score's gap factors (lib/analyze.mjs HIRE.gap). No soft cap and no trust or knockout factors of Grow's
+  // own since Dec 2: those live in the role's Chance, so nothing counts twice.
+  keep: { R: 0.70, P: 0.92, A: 0.97, M: 1.00 },
   transferFloor: 0.5,
   overheadHours: 4,
   builtLevel: 2,
-  payZero: 70000,
+  payZero: 70000, // old runs only (points model): pay scale for the fallback niceness
   payTop: 180000,
+  // worth: exponents on the job's pay and place factors (hire runs); pay/fit/place/level: weights for old runs.
   lenses: {
-    balanced: { label: 'Balanced', hint: 'pay, title fit, place and seniority together', pay: 0.4, fit: 0.25, place: 0.2, level: 0.15 },
-    pay: { label: 'Pay first', hint: 'the best-paid roles count most', pay: 0.7, fit: 0.1, place: 0.1, level: 0.1 },
+    balanced: { label: 'Balanced', hint: "the role's Worth: pay and place as the job score weighs them", worth: { pay: 1, place: 1 }, pay: 0.4, fit: 0.25, place: 0.2, level: 0.15 },
+    pay: { label: 'Pay first', hint: 'the best-paid roles count most', worth: { pay: 1.5, place: 0.5 }, pay: 0.7, fit: 0.1, place: 0.1, level: 0.1 },
     count: { label: 'Most roles', hint: 'every role counts the same', flat: true },
-    near: { label: 'Close to home', hint: 'LA and San Diego roles count most', pay: 0.25, fit: 0.2, place: 0.45, level: 0.1 },
+    near: { label: 'Close to home', hint: 'LA and San Diego roles count most', worth: { pay: 0.5, place: 3 }, pay: 0.25, fit: 0.2, place: 0.45, level: 0.1 },
   },
 };
 export const SEV_LABEL = { R: 'required', P: 'preferred', A: 'listed next to a tool you have', M: 'mentioned, not in the requirements' };
@@ -106,6 +109,10 @@ export const classOf = (title) => (CLASSES.find((c) => c.re.test(String(title ||
 const median = (xs) => { const s = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 
 export function payOf(job) {
+  // Hire runs: the pay factor line carries the midpoint (posted or Adzuna estimate), or the run's estimate.
+  const pf = (job.factors || []).find((x) => x.key === 'pay');
+  if (pf?.mid) return { mid: pf.mid, kind: pf.payKind === 'estimate' ? 'estimate' : 'posted' };
+  if (pf) return { mid: null, kind: 'none' };
   const p = (job.parts || []).find((x) => /^pay: midpoint \$\d+k/.test(x.label));
   if (p) return { mid: Number(p.label.match(/\$(\d+)k/)[1]) * 1000, kind: /estimate/.test(p.label) ? 'estimate' : 'posted' };
   if (job.payMax) return { mid: job.payMax, kind: 'posted' };
@@ -122,10 +129,30 @@ export function runContext(jobs, cfg = {}) {
   return { groupMax, locMax, payByClass, overallPay: median(jobs.map((j) => payOf(j).mid)), payZero: cfg.payZeroScoreAnnual || MODEL.payZero };
 }
 
-// Asks no skill fixes: a master's required, a security clearance. ("PhD preferred" is a mild reach since Dec 2, not a knockout.)
-const KNOCKOUT = /stretch: (master|security clearance)/i;
+// A role scored by the hire model (Dec 2): its factor lines.
+export const isHireRole = (job) => job?.scoreModel === 'hire' && Array.isArray(job.factors) && job.factors.length > 0;
+// Grow's base odds for a role: its Chance without the gaps Grow can plan (tree gaps). Gaps outside the tree (SAP, CPA,
+// a required language…) stay in; so do title, years, degree, freshness, remote and the rest. Old runs: 1.
+export function baseOdds(job) {
+  if (!isHireRole(job)) return 1;
+  return job.factors.filter((f) => f.side === 'chance' && !(f.gap && f.tree)).reduce((t, f) => t * (Number(f.x) || 0), 1);
+}
+// Required gaps the analyzer found that no Grow skill covers: such a role can't be cleared here.
+export const outsideGaps = (job) => (isHireRole(job) ? job.factors.filter((f) => f.gap && !f.tree && f.sev === 'R').map((f) => f.label.replace(/^missing /, '').replace(/ \(required\)$/, '')) : []);
+
 export function niceness(job, ctx, lensKey = 'balanced', model = MODEL) {
   const lens = model.lenses[lensKey] || model.lenses.balanced;
+  if (isHireRole(job)) {
+    // The role's Worth, with the lens reweighting its pay and place factors.
+    const wf = job.factors.filter((f) => f.side === 'worth');
+    const payF = wf.find((f) => f.key === 'pay'), placeF = wf.find((f) => f.key === 'place');
+    const rest = wf.filter((f) => f !== payF && f !== placeF).reduce((t, f) => t * f.x, 1);
+    const e = lens.worth || { pay: 1, place: 1 };
+    const fp = payF ? payF.x : 0.5, fl = placeF ? placeF.x : 1;
+    const n = lens.flat ? 100 : 100 * fp ** e.pay * fl ** e.place * rest;
+    const pay = payF?.mid ? { mid: payF.mid, kind: payF.payKind === 'estimate' ? 'estimate' : 'posted' } : { mid: payF?.estMid || null, kind: payF?.estMid ? 'imputed' : 'none' };
+    return { n: Math.round(n * 10) / 10, f: { pay: fp, place: fl }, pay, base: baseOdds(job) };
+  }
   let pay = payOf(job);
   if (!pay.mid) { const v = ctx.payByClass[classOf(job.title)] ?? ctx.overallPay; pay = { mid: v, kind: v ? 'imputed' : 'none' }; }
   const f = {
@@ -134,15 +161,9 @@ export function niceness(job, ctx, lensKey = 'balanced', model = MODEL) {
     place: Math.max(0, Math.min(1, partPts(job, /^location:/) / ctx.locMax)),
     level: job.years == null ? 0.7 : job.years < 4 ? 1 : 0.35,
   };
-  const tags = (job.tags || []).join(' | ');
-  let trust = 1;
-  if (/staffing agency/.test(tags)) trust *= 0.6;
-  if (/pipeline or evergreen/.test(tags)) trust *= 0.7;
-  if (/\brepost\b/.test(tags)) trust *= 0.9;
-  if (/\bcontract\b/.test(tags)) trust *= 0.8;
-  const knock = KNOCKOUT.test(tags) ? model.knockout : 1;
+  // Old runs (points model): the label parser, without trust or knockout factors (Dec 2: one model, nothing twice).
   const base = lens.flat ? 1 : lens.pay * f.pay + lens.fit * f.fit + lens.place * f.place + lens.level * f.level;
-  return { n: Math.round(100 * base * trust * knock * 10) / 10, f, trust, knock, pay };
+  return { n: Math.round(100 * base * 10) / 10, f, pay, base: 1 };
 }
 
 // ---------- progress ----------
@@ -215,17 +236,17 @@ export function buildModel({ jobs: allJobs = [], cfg = {}, grow = null, lens = n
     const needs = j.grow || fromGaps(j, nodes);
     const nice = niceness(j, ctx, lensKey, model);
     const list = Object.entries(needs || {}).filter(([id]) => idx.has(id) && !nodes[idx.get(id)].owned).map(([id, s]) => [idx.get(id), s]);
-    return { job: j, id: j.id, nice: nice.n / 100, niceInfo: nice, cls: classOf(j.title), needs: list };
+    return { job: j, id: j.id, nice: nice.n / 100, niceInfo: nice, base: nice.base ?? 1, outside: outsideGaps(j), cls: classOf(j.title), needs: list };
   });
 
-  // Soft cap: odds = (1 - maxLoss) + maxLoss x product, so gaps never take more than half, and every filled gap still
-  // counts on a role with many (a hard floor would make the first fixes on such roles worth nothing).
+  // Odds = the role's base odds x, per gap, the part a level wins back: a plain product, the job score's own.
   const reachOf = (r, lv, M = model) => {
-    let k = 1;
+    let k = r.base ?? 1;
     for (const [i, s] of r.needs) k *= 1 - (1 - M.keep[s]) * (1 - cred[i][lv[i]]);
-    return 1 - M.maxLoss + M.maxLoss * k;
+    return k;
   };
-  const isClear = (r, lv) => r.needs.every(([i, s]) => s !== 'R' || lv[i] >= model.builtLevel);
+  // Clear = every required tree gap at Built, and no required gap outside the tree (the job score agrees).
+  const isClear = (r, lv) => !r.outside.length && r.needs.every(([i, s]) => s !== 'R' || lv[i] >= model.builtLevel);
   const value = (lv, set = roles, M = model) => set.reduce((t, r) => t + r.nice * reachOf(r, lv, M), 0);
   const totalNice = roles.reduce((t, r) => t + r.nice, 0) || 1;
 
@@ -412,12 +433,13 @@ export function buildModel({ jobs: allJobs = [], cfg = {}, grow = null, lens = n
     return {
       touched: touched.map(([i, s]) => ({ id: nodes[i].id, sev: s })), nice: r.nice, reachNow: now, reachAfter: after,
       gain: r.nice * (after - now), clearsAll: isClear(r, lv) && !isClear(r, cur),
-      remaining: r.needs.filter(([i, s]) => s === 'R' && lv[i] < model.builtLevel).map(([i]) => nodes[i].id),
+      remaining: r.needs.filter(([i, s]) => s === 'R' && lv[i] < model.builtLevel).map(([i]) => nodes[i].id), outside: r.outside,
     };
   }
 
   return {
     nodes, idx, quests, roles, cur, maxL, mult, cred, lens: lensKey, ctx, model, unverified,
+    outsideRoles: roles.filter((r) => r.outside.length).length,
     reach: () => value(cur) / totalNice, clear: () => roles.filter((r) => isClear(r, cur)).length,
     value, effort, table, plan, sensitivity, stats, classes, payoff, reachOf, isClear,
   };

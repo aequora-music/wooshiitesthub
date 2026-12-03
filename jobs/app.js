@@ -21,6 +21,9 @@ const TIER_NAME = { apply: 'Apply today', strong: 'Strong', check: 'Read the pos
 // Only part of the posting was read (Adzuna's 500-character snippet): fit unverified until she pastes the full text.
 // Runs made before Dec 2 have no `evidence` field; their Adzuna roles carry `snippet`.
 const isSnippet = (j) => (j.evidence ? j.evidence === 'snippet' : !!j.snippet);
+// Scoring v2 (Dec 2): a role scored by the hire model carries Chance, Worth and its factor lines; older runs carry points.
+const isHire = (j) => j?.scoreModel === 'hire' && Array.isArray(j.factors);
+const xf = (x) => `×${Number(x).toFixed(2)}`;
 // Reaches are graded (Dec 2): a "stretch: …" tag can sit on a role in Apply today or Strong, so it reads "reach: …".
 // The stored tag keeps its text (the engine, tagHelp and Grow match on it).
 const tagText = (t) => String(t).replace(/^stretch: /, 'reach: ');
@@ -212,7 +215,9 @@ function metaFor(j) {
     <span>💰 ${j.pay ? `<b>${esc(j.pay)}</b>` : 'pay not listed'}</span><span>🕒 ${esc(j.ageBasis)} ${esc(j.ageText)} ago</span>${j.years != null ? `<span>🎓 asks ${j.years}+ yrs</span>` : ''}`;
 }
 // The score bubble; a role she added without posting text isn't scored.
-const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : `<div class="bubble">${j.score}<small>${isSnippet(j) ? 'unverified' : 'score'}</small></div>`);
+const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : `<div class="bubble"${isHire(j) ? ` title="Chance ${isSnippet(j) ? 'at most ' : ''}${j.chance} × Worth ${j.worth} / 100"` : ''}>${j.score}<small>${isSnippet(j) ? 'unverified' : 'score'}</small></div>`);
+// On the role page: the two parts of the score.
+const cwChip = (j) => (isHire(j) && !(j.manual && !j.scored) ? `<span class="chip" title="Score = Chance × Worth / 100">🎯 Chance ${isSnippet(j) ? '≤ ' : ''}${j.chance} · 💎 Worth ${j.worth}</span>` : '');
 // "Added by you: 5 (LinkedIn 3, referral 2)" and the button that adds one.
 function addedLine(a) {
   const c = a?.counts;
@@ -243,7 +248,7 @@ async function jobs(stamp) {
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
       <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="la">LA only</option><option value="sd">San Diego</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
       <select id="f-pay" aria-label="Pay"><option value="0">Any pay</option><option value="90000">Top pay ≥ $90k</option><option value="110000">Top pay ≥ $110k</option><option value="130000">Top pay ≥ $130k</option><option value="-1">Pay listed only</option></select>
-      <select id="f-sort" aria-label="Sort"><option value="score">Sort: best fit</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option><option value="payoff">Sort: gap payoff</option></select>
+      <select id="f-sort" aria-label="Sort"><option value="score">Sort: score</option><option value="chance">Sort: best odds (Chance)</option><option value="worth">Sort: most worth it (Worth)</option><option value="age">Sort: newest</option><option value="pay">Sort: pay</option><option value="payoff">Sort: gap payoff</option></select>
       ${gapFilterHTML(run, f)}
       <label class="check"><input type="checkbox" id="f-done" ${f.done ? 'checked' : ''}> show applied</label>
       <label class="check"><input type="checkbox" id="f-skip" ${f.skip ? 'checked' : ''}> show skipped</label>
@@ -278,12 +283,19 @@ function renderList() {
   });
   const by = {
     score: (a, b) => b.score - a.score, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax,
+    // Old points runs have no Chance or Worth: they fall back to the score.
+    chance: (a, b) => (b.chance ?? -1) - (a.chance ?? -1) || b.score - a.score, worth: (a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score,
     payoff: (a, b) => (gp ? (gp.get(b.id)?.gain || 0) - (gp.get(a.id)?.gain || 0) : 0) || b.score - a.score,
   };
   list.sort(by[f.sort] || by.score);
-  const SECTIONS = [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
-    ['check', 'Read the posting first', 'only a snippet was read, so these are ranked by title, pay, place and freshness; paste the full posting to score one properly'],
-    ['stretch', 'Stretch', 'a big reach: a degree or clearance you don\'t have, modeling-heavy science, or senior plus 5 years'], ['more', 'More', 'kept by the filters, lower score']];
+  // Runs scored by the hire model (Dec 2) define the sections by Chance and Worth; older runs keep their words.
+  const SECTIONS = run.scoreModel === 'hire'
+    ? [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'good odds, worth having, and posted within a week'], ['strong', 'Strong', 'good bets: Chance × Worth is high; check the age'],
+      ['check', 'Read the posting first', 'only a snippet was read, so the score is a ceiling from title, pay, place and freshness; paste the full posting to score one properly'],
+      ['stretch', 'Stretch', 'long shots: odds under 30 but well worth having, shown so you can choose'], ['more', 'More', 'kept by the filters, lower score']]
+    : [['new', 'New since last run', 'first seen in this run'], ['apply', 'Apply today', 'strong fit and fresh'], ['strong', 'Strong', 'good fit; check the age'],
+      ['check', 'Read the posting first', 'only a snippet was read, so these are ranked by title, pay, place and freshness; paste the full posting to score one properly'],
+      ['stretch', 'Stretch', 'a big reach: a degree or clearance you don\'t have, modeling-heavy science, or senior plus 5 years'], ['more', 'More', 'kept by the filters, lower score']];
   let html = (gp ? gapSummary(gp, f, run) : '') + (run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '');
   for (const [key, name, sub] of SECTIONS) {
     if (key === 'new' && run.firstRun) continue;
@@ -314,7 +326,7 @@ async function job(stamp, id, tab = 'posting') {
     <div class="job-head t-${j.tier}"><div><h1>${esc(j.title)}</h1><div class="muted" style="font-size:19px">${esc(j.company)}${j.industry ? ` · ${esc(j.industry)}` : ''}${j.source === 'adzuna' ? ' · via Adzuna' : j.source === 'himalayas' ? ' · via Himalayas' : ''}</div>
       <div class="meta">${metaFor(j)}</div>
       <div class="row"><a class="btn" href="${esc(j.apply)}" target="_blank" rel="noopener">Open the apply page ↗</a><a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Posting ↗</a>
-      <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span></div></div>
+      <span class="chip status" id="head-status">${STATUS_ICON[j.status]} ${esc(j.status)}</span><span class="chip">${TIER_NAME[j.tier]}</span>${cwChip(j)}</div></div>
       ${bubble(j)}</div>
     ${j.manual ? `<div class="note" style="margin:10px 0">➕ You added this role${j.from ? ` (found on ${esc(j.from)})` : ''}. ${j.scored ? `Scored from ${j.textFrom === 'board' ? "the board's own posting" : 'the text you pasted'}.` : 'No posting text, so it isn\'t scored: Tracker and Tailor work; Posting, Why and Prep need the text.'}</div>` : ''}
     ${pasteCard(j)}
@@ -480,8 +492,70 @@ function tagHelp(t, s) {
   ];
   return M.find(([re]) => re.test(t))?.[1] || '';
 }
+// ---------- Why this score, hire model (Dec 2): Chance × Worth, each factor a × line ----------
+function factorHelp(f, s) {
+  const H = s.hire || {}, k = f.key;
+  const tf = H.titleFactor || {}, pl = H.place || {}, g = H.gap || {};
+  if (k === 'title') return `Recruiters and résumé screens read the title against your headline: analyst, BI or data titles ${xf(tf.data ?? 1)}, adjacent ones (ops, business, marketing, product, research, program, insights, reporting or strategy analyst, associate, coordinator, specialist) ${xf(tf.adjacent ?? 0.85)}, any other title that passed the gate ${xf(tf.other ?? 0.7)}.`;
+  if (k === 'senior') return `A senior title ${xf(H.senior ?? 0.85)}: the years it asks are their own line.`;
+  if (k === 'lead') return `A lead title ${xf(H.lead ?? 0.75)}. Staff, principal and director titles are left out.`;
+  if (k === 'manager') return `A manager title ${xf(H.manager ?? 0.6)}; one asking more than ${(H.herYears ?? 3) + 1} years is left out.`;
+  if (k === 'gap') {
+    const why = f.sev === 'R' ? `The requirements ask for it, with no alternative you have: ${xf(g.R ?? 0.7)} each, and several multiply (4 = ×0.24).` : f.sev === 'P' ? `Preferred or nice to have: ${xf(g.P ?? 0.92)}.` : `Listed next to a tool you have ("Tableau, Looker or Power BI"): ${xf(g.A ?? 0.97)}.`;
+    return f.tree ? `${why} Grow can plan this one.` : `${why} No Grow skill covers it (a system, certificate or language).`;
+  }
+  if (k === 'years') return `Years asked over yours (${H.herYears ?? 3}): one more ${xf(H.yearsOver?.[0] ?? 0.7)}, two more ${xf(H.yearsOver?.[1] ?? 0.45)}; ${s.yearsLimits?.dropFrom ?? 6}+ years are left out.`;
+  if (k === 'yearsPreferred') return `Prefers more years than yours: ${xf(H.yearsPreferredOver ?? 0.9)}.`;
+  if (k === 'masters') return `A master's required ${xf(H.masters?.required ?? 0.35)}, preferred ${xf(H.masters?.preferred ?? 0.9)}.`;
+  if (k === 'phd') return `A PhD required ${xf(H.phd?.required ?? 0.35)}, preferred ${xf(H.phd?.preferred ?? 0.6)}.`;
+  if (k === 'clearance') return `A security clearance you don't have: ${xf(H.clearance ?? 0.2)}.`;
+  if (k === 'noCoreTool') return `The posting names none of SQL, Tableau, Power BI, BigQuery, Python or R: maybe not a hands-on data role (${xf(H.noCoreTool ?? 0.85)}).`;
+  if (k === 'fresh') return `Early applicants get seen first; the first review batch closes in about 9 days.${(H.freshness || []).length ? ` ${H.freshness.map((x) => `${x.label} ${xf(x.x)}`).join(', ')}.` : ''}`;
+  if (k === 'remote') return `Remote roles draw applicants from the whole country: ${xf(H.remote ?? 0.75)}. LA, San Diego and Orange County roles don't take this.`;
+  if (k === 'staffing') return `Posted by a staffing agency, not the employer: ${xf(H.staffing ?? 0.85)}.`;
+  if (k === 'ghost') return `"Talent pool" or "future opportunities" wording: maybe not a live opening (${xf(H.ghost ?? 0.5)}).`;
+  if (k === 'repost') return `The same role was posted before: ${xf(H.repost ?? 0.85)}.`;
+  if (k === 'noPayInCA') return `California requires a pay range in postings; this one has none (${xf(H.noPayInCA ?? 0.95)}).`;
+  if (k === 'unverified') return 'Only a snippet was read: gaps, years and degree could not be checked, so Chance is at most this. Paste the full posting to check them.';
+  if (k === 'pay') return `(midpoint − ${F.k(H.pay?.zero ?? 60000)}) ÷ (${F.k(H.pay?.full ?? 140000)} − ${F.k(H.pay?.zero ?? 60000)}), between ${H.pay?.min ?? 0.25} and 1.${f.payKind === 'none' ? ' No pay listed: the median of the kept roles with the same kind of title, labelled "estimated".' : f.payKind === 'estimate' ? " Adzuna's estimate, not the employer's." : ''}`;
+  if (k === 'place') return `LA, San Diego and LA-or-remote ${xf(pl.la ?? 1)}, remote (US) ${xf(pl['remote-us'] ?? 0.95)}, Orange County ${xf(pl.oc ?? 0.9)}, remote with US eligibility unclear ${xf(pl['remote-unclear'] ?? 0.85)}.`;
+  if (k === 'contract') return `A contract or temporary role: ${xf(H.contract ?? 0.85)}.`;
+  return '';
+}
+function hireScoreCard(j, s) {
+  const H = s.hire || {};
+  const side = (name) => (j.factors || []).filter((f) => f.side === name);
+  const rows = (list) => list.map((f) => `<tr><td><b>${esc(f.label)}</b><div class="why">${esc(factorHelp(f, s))}</div></td><td class="pts ${f.x < 1 ? 'minus' : ''}">${xf(f.x)}</td></tr>`).join('');
+  const line = (list) => `100 ${list.filter((f) => f.x !== 1).map((f) => `× ${Number(f.x).toFixed(2)}`).join(' ')}`;
+  const ch = side('chance'), wo = side('worth');
+  const atMost = isSnippet(j) ? 'at most ' : '';
+  const cov = j.coverage;
+  const covLine = cov ? `<p class="small">The posting asks for <b>${cov.asked}</b> tool${cov.asked === 1 ? '' : 's'}; you have <b>${cov.has}</b>${cov.missing.length ? ` (missing: ${cov.missing.map(esc).join(', ')})` : cov.asked ? ' 🎉' : ''}. Asking for fewer things costs nothing: this is shown, never scored.</p>` : '';
+  return `<div class="card"><h3>💡 How ${j.score} comes about</h3>
+    <p><b>Score = Chance × Worth / 100 = ${atMost}${j.chance} × ${j.worth} / 100 = ${j.score}</b> (rounded).</p>
+    <h4>🎯 Chance ${atMost}${j.chance}: how likely they call you back</h4>
+    <p class="muted small">Starts at 100 (a fresh, local posting asking for what you have); each line multiplies it.</p>
+    <table class="parts">${rows(ch)}<tr class="total"><td>Chance: ${line(ch)} = ${j.chance}</td><td class="pts">${j.chance}</td></tr></table>
+    ${covLine}
+    <h4>💎 Worth ${j.worth}: is it worth having</h4>
+    <table class="parts">${rows(wo)}<tr class="total"><td>Worth: ${line(wo)} = ${j.worth}</td><td class="pts">${j.worth}</td></tr></table>
+    ${j.gateNote ? `<p class="muted small">Why it's here: ${esc(j.gateNote)}.</p>` : ''}
+    <p class="muted small">These numbers are guesses (priors), not measurements; Preferences → Scoring lists them all.</p>
+    <p class="muted small">Section: <b>${TIER_NAME[j.tier]}</b> (${hireTierWhy(j.tier, s)}).</p></div>`;
+}
+function hireTierWhy(tier, s) {
+  const H = s.hire || {}, t = s.tiers || {};
+  return {
+    apply: `score ${H.applyMinScore}+ and posted within ${Math.round((t.applyTodayMaxAgeHours ?? 168) / 24)} days`,
+    strong: `score ${H.strongMinScore}+, with Chance ${H.stretchChanceBelow}+`,
+    check: `only a snippet was read and its score (a ceiling) is ${H.checkMinScore}+; a snippet role can't be Apply today or Strong until the full posting is read`,
+    stretch: `Chance under ${H.stretchChanceBelow} but Worth ${H.stretchWorthMin}+: a long shot that would be well worth having`,
+    more: `kept by the filters with a lower score, or Chance under ${H.stretchChanceBelow} with Worth under ${H.stretchWorthMin}`,
+  }[tier];
+}
 function whyTab(r) {
   const j = r.job, s = r.settings;
+  if (isHire(j)) return hireScoreCard(j, s) + whyCards(j, s);
   const sum = Math.round(j.parts.reduce((t, p) => t + p.points, 0) * 10) / 10;
   const arith = j.parts.map((p, i) => `${p.points < 0 ? '−' : i ? '+' : ''}${Math.abs(p.points)}`).join(' ');
   const t = s.tiers;
@@ -489,13 +563,17 @@ function whyTab(r) {
   return `<div class="card"><h3>💡 How ${j.score} adds up</h3><table class="parts">
     ${j.parts.map((p) => `<tr><td><b>${esc(p.label)}</b><div class="why">${esc(partHelp(p, s))}</div></td><td class="pts ${p.points > 0 ? 'plus' : p.points < 0 ? 'minus' : ''}">${p.points > 0 ? '+' : p.points < 0 ? '−' : ''}${Math.abs(p.points)}</td></tr>`).join('')}
     <tr class="total"><td>Total: ${arith} = ${sum}, rounded to ${j.score}</td><td class="pts">${j.score}</td></tr></table>
-    <p class="muted small">Section: <b>${TIER_NAME[j.tier]}</b> (${tierWhy}).</p></div>
-    <div class="card"><h3>🧰 Skills</h3>
+    <p class="muted small">Section: <b>${TIER_NAME[j.tier]}</b> (${tierWhy}).${s.scoreModel === 'hire' ? ' This run was scored with the old points model, before Dec 2.' : ''}</p></div>` + whyCards(j, s);
+}
+// The skills and tags cards, the same for both models.
+function whyCards(j, s) {
+  const sevName = { R: 'required', P: 'preferred', A: 'next to a tool you have' };
+  return `<div class="card"><h3>🧰 Skills</h3>
       <p><b>On your resume and in the posting:</b></p><div class="chips">${j.matched.map((x) => `<span class="chip ok">${esc(x)}</span>`).join('') || '<span class="muted">none named</span>'}</div>
       ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
-      <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
+      <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}${j.gapSev?.[x] && sevName[j.gapSev[x]] ? ` <small>(${sevName[j.gapSev[x]]})</small>` : ''}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
       ${isSnippet(j) ? `<p><b>Not checked</b> (only a snippet was read):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(x))}</span><span>${esc(tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
+    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(x))}</span><span>${esc(isHire(j) ? tagHelp(x, s).replace(/ \([−+][0-9][^)]*\)/g, '') : tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
 }
 
 // Tiny Markdown: headings, bold, italics, links, lists, tables, quotes.
@@ -635,6 +713,36 @@ function chipList(path, placeholder) {
     <input class="text" data-add="${path}" placeholder="${esc(placeholder)} (press Enter)" style="margin-top:8px;max-width:340px">`;
 }
 const PEN_LABEL = { stretch: 'Stretch role (old rule)', senior: 'Senior or lead title', yearsFive: 'Asks 5 years', mastersRequired: "Master's required", phdPreferred: 'PhD preferred', modelingScience: 'Modeling-heavy science role', staffing: 'Staffing agency', ghost: '"Talent pool" wording', repost: 'Repost', noPayInCA: 'No pay range (CA)', contract: 'Contract role', remoteUnclear: 'Remote, US eligibility unclear', modelingHeavy: 'Modeling-heavy analyst role', noCoreTool: 'No SQL, BI tool or Python named', payEstimateUnderFloor: 'Adzuna pay estimate under the floor', clearance: 'Security clearance' };
+// Scoring (Dec 2): the Chance × Worth factors, the sections and the title gate. Every number is a guess (a prior);
+// the old points model's fields stay below, marked "old points model", for the rollback switch.
+function hirePrefs(d) {
+  const H = d.hire;
+  if (!H) return `<div class="card"><h3>⚖️ Scoring</h3><p class="muted">These settings were saved before Dec 2, so roles are scored with the code's Chance × Worth defaults. Save once on Alex's PC to see them here.</p></div>`;
+  const f = (label, path, hint = '', min = 0, max = 2, step = 0.01) => numField(label, `hire.${path}`, hint, min, max, step);
+  return `<div class="card"><h3>⚖️ Scoring: Chance × Worth</h3>
+    <p class="muted small">Score = Chance × Worth / 100. <b>Chance</b> (0–100) is how likely they call you back: it starts at 100 and each factor multiplies it. <b>Worth</b> (0–100) is how good the job would be: pay × place × contract. Every factor is a guess, not a measurement (DECISIONS.md #18).</p>
+    <div class="field-label"><span>Score with</span></div>${seg('scoreModel', [['hire', 'Chance × Worth (since Dec 2)'], ['points', 'Old points model']])}
+    <h4>🎯 Chance</h4><div class="grid2">
+      ${f('Your years of experience', 'herYears', 'Instructor 2025–26, BI intern 2023, lab manager 2021–22. Alex to confirm; the employer decides how an internship and teaching count.', 0, 40, 1)}
+      ${f('Missing tool, required', 'gap.R')}${f('Missing tool, preferred', 'gap.P')}${f('Missing tool listed next to one you have', 'gap.A')}
+      ${f('Asks 1 year more than yours', 'yearsOver.0')}${f('Asks 2 years more than yours', 'yearsOver.1')}${f('Prefers more years than yours', 'yearsPreferredOver')}
+      ${f("Master's required", 'masters.required')}${f("Master's preferred", 'masters.preferred')}${f('PhD required', 'phd.required')}${f('PhD preferred', 'phd.preferred')}
+      ${f('Senior title', 'senior')}${f('Lead title', 'lead')}${f('Manager title', 'manager')}${f('Security clearance', 'clearance')}
+      ${f('Title: analyst, BI or data', 'titleFactor.data')}${f('Title: adjacent (ops, business, marketing…)', 'titleFactor.adjacent')}${f('Title: anything else that passed the gate', 'titleFactor.other')}
+      ${f('Remote (a national applicant pool)', 'remote')}${f('Staffing agency', 'staffing')}${f('"Talent pool" wording', 'ghost')}${f('Repost', 'repost')}
+      ${f('No SQL, BI tool or Python named', 'noCoreTool')}${f('No pay range (California)', 'noPayInCA')}</div>
+    <p><b>Freshness</b></p>${(H.freshness || []).map((x, i) => `<div class="row" style="margin:6px 0">Up to <input type="number" class="num" min="1" max="10000" value="${x.maxHours}" data-path="hire.freshness.${i}.maxHours" data-kind="num" aria-label="hours"> hours old → × <input type="number" class="num" min="0" max="2" step="0.01" value="${x.x}" data-path="hire.freshness.${i}.x" data-kind="num" aria-label="factor"> <span class="muted small">(${esc(x.label)})</span></div>`).join('')}
+    <h4>💎 Worth</h4><div class="grid2">
+      ${f('Pay worth nothing at', 'pay.zero', '', 0, 1000000, 1000)}${f('Pay worth everything at', 'pay.full', '', 0, 1000000, 1000)}${f('Lowest pay factor', 'pay.min')}${f('Pay not listed and no median', 'pay.unknown')}
+      ${f('LA', 'place.la')}${f('San Diego', 'place.sd')}${f('LA or remote', 'place.la-remote')}${f('Orange County', 'place.oc')}${f('Remote (US)', 'place.remote-us')}${f('Remote, US unclear', 'place.remote-unclear')}
+      ${f('Contract role', 'contract')}</div>
+    <h4>📚 Sections <span class="muted small">(fixed numbers, set from the Dec 2 run)</span></h4><div class="grid2">
+      ${f('"Apply today": lowest score', 'applyMinScore', 'Also posted within the hours set under the old sections below.', 0, 100, 1)}${f('"Strong": lowest score', 'strongMinScore', '', 0, 100, 1)}
+      ${f('"Read the posting first": lowest score', 'checkMinScore', '', 0, 100, 1)}${f('"Stretch": Chance under', 'stretchChanceBelow', '', 0, 100, 1)}${f('"Stretch": Worth at least', 'stretchWorthMin', '', 0, 100, 1)}</div>
+    <h4>🚪 Titles outside the analyst family</h4><div class="grid2">
+      ${f('Core skills needed, including SQL', 'gateMinSkills', `Her core skills: ${(H.gateSkills || []).map((s) => esc(s.key)).join(', ')}.`, 1, 10, 1)}${f('…or this many without SQL', 'gateMinWithout', '', 1, 10, 1)}</div>
+  </div>`;
+}
 async function prefs() {
   await loadSettings();
   const d = S.draft;
@@ -642,21 +750,22 @@ async function prefs() {
   const warn = (S.check?.warnings || []).map((w) => `<li><span class="mono">${esc(w.path)}</span> ${esc(w.message)}</li>`).join('');
   view.innerHTML = `<div class="narrow"><h1>Preferences</h1><p class="muted">Everything the finder uses to choose and rank roles. Change anything, then press <b>Save</b> at the bottom. ${WEB() ? 'It saves to your account and reaches Alex\'s PC on its next sync.' : 'The old file is kept in config/history.'}</p>
   <div class="prefs">
+    ${hirePrefs(d)}
     <div class="card"><h3>💰 Pay</h3><div class="grid2">
       ${rangeField('Lowest pay you\'d take', 'payFloorAnnual', 40000, 200000, 5000, 'k', 'Roles whose posted top pay is under this are left out (hourly × 2080). Roles without pay stay in.')}
-      ${rangeField('Pay that earns full points', 'payFullScoreAnnual', 60000, 250000, 5000, 'k', 'The middle of the range at or above this earns all the pay points.')}
-      ${rangeField('Pay that earns no points', 'payZeroScoreAnnual', 0, 150000, 5000, 'k')}
+      ${rangeField('Pay that earns full points (old points model)', 'payFullScoreAnnual', 60000, 250000, 5000, 'k', 'The middle of the range at or above this earns all the pay points.')}
+      ${rangeField('Pay that earns no points (old points model)', 'payZeroScoreAnnual', 0, 150000, 5000, 'k')}
       <div>${numField('Contract roles: lowest hourly pay', 'contractMinHourly', 'In dollars per hour.', 0, 300)}<div class="field-label" style="margin-top:10px"><span>Contract roles</span></div>${seg('contractRoles', [['keep', `Keep (−${d.penalties.contract})`], ['drop', 'Leave out']])}</div>
     </div></div>
 
     <div class="card"><h3>🕒 Freshness</h3>
       ${rangeField('Oldest posting to keep', 'maxAgeDays', 3, 60, 1, 'days', 'Early applicants get seen first; the first review batch closes in about 9 days.')}
-      <p><b>Points for newer postings</b></p>${d.freshness.map((f, i) => `<div class="row" style="margin:6px 0">Up to <input type="number" class="num" min="1" max="10000" value="${f.maxHours}" data-path="freshness.${i}.maxHours" data-kind="num" aria-label="hours"> hours old → <input type="number" class="num" min="-50" max="100" value="${f.points}" data-path="freshness.${i}.points" data-kind="num" aria-label="points"> points <span class="muted small">(${esc(f.label)})</span></div>`).join('')}
+      <p><b>Points for newer postings</b> (old points model)</p>${d.freshness.map((f, i) => `<div class="row" style="margin:6px 0">Up to <input type="number" class="num" min="1" max="10000" value="${f.maxHours}" data-path="freshness.${i}.maxHours" data-kind="num" aria-label="hours"> hours old → <input type="number" class="num" min="-50" max="100" value="${f.points}" data-path="freshness.${i}.points" data-kind="num" aria-label="points"> points <span class="muted small">(${esc(f.label)})</span></div>`).join('')}
     </div>
 
     <div class="card"><h3>📍 Where</h3>
       <div class="toggles">${toggle('Los Angeles', 'areas.la')}${toggle('San Diego', 'areas.sd')}${toggle('Orange County', 'areas.oc')}${toggle('Remote (US)', 'areas.remote')}</div>
-      <div class="grid2" style="margin-top:12px">
+      <p class="muted small" style="margin-top:12px">Points by place: old points model only (Chance × Worth uses Scoring above).</p><div class="grid2">
         ${numField('LA points', 'locationPoints.la', '', -50, 100)}${numField('LA or remote points', 'locationPoints.la-remote', '', -50, 100)}
         ${d.locationPoints.sd != null ? numField('San Diego points', 'locationPoints.sd', '', -50, 100) : ''}
         ${numField('Orange County points', 'locationPoints.oc', '', -50, 100)}${numField('Remote (US) points', 'locationPoints.remote-us', '', -50, 100)}
@@ -672,19 +781,19 @@ async function prefs() {
         ${numField('Leave out roles asking this many years or more', 'yearsLimits.dropFrom', '', 1, 20)}
         ${numField('Mark as stretch from this many years', 'yearsLimits.stretchFrom', '', 1, 20)}
         ${numField('Senior or Lead titles: most years kept', 'yearsLimits.seniorMax', '', 1, 20)}
-        ${numField('Points when asking under the stretch limit', 'yearsPoints.le3', '', -50, 100)}
-        ${numField('Points when years aren\'t stated', 'yearsPoints.unknown', '', -50, 100)}
-        ${numField('Points for a stretch number of years', 'yearsPoints.stretch', '', -50, 100)}</div>
+        ${numField('Points when asking under the stretch limit (old points model)', 'yearsPoints.le3', '', -50, 100)}
+        ${numField('Points when years aren\'t stated (old points model)', 'yearsPoints.unknown', '', -50, 100)}
+        ${numField('Points for a stretch number of years (old points model)', 'yearsPoints.stretch', '', -50, 100)}</div>
     </div>
 
-    <div class="card"><h3>🏷️ Job titles</h3><p class="muted small">Title groups you're looking for, and their points. Switch a group off to stop matching it.</p>
+    <div class="card"><h3>🏷️ Job titles</h3><p class="muted small">Title groups you're looking for. Their points count only in the old points model; Chance × Worth uses each group's family (Scoring above). Switch a group off to stop matching it.</p>
       <div class="list-rows">${d.titleGroups.map((g, i) => `<div class="list-row ${g.disabled ? 'off' : ''}">${toggle('', `titleGroups.${i}.disabled`, 'notdisabled')}<span><b>${esc(g.name)}</b></span><span class="row">points <input type="number" class="num" min="-50" max="100" value="${g.points}" data-path="titleGroups.${i}.points" data-kind="num" aria-label="points"></span></div>`).join('')}</div>
       ${numField('Bonus for entry or associate level titles', 'juniorBonus', '', -50, 50)}
       <p><b>Leave out titles that are…</b> <span class="muted small">(switch one off to allow it)</span></p>
       <div class="toggles">${d.titleOut.map((o, i) => toggle(esc(o.reason), `titleOut.${i}.disabled`, 'notdisabled')).join('')}</div>
     </div>
 
-    <div class="card"><h3>🧰 Skills</h3><p class="muted small">Points for each of your skills a posting mentions. "On your resume" follows your resume file (content.mjs), so it can't be switched here: change the resume, then ask Claude to update the flags.</p>
+    <div class="card"><h3>🧰 Skills</h3><p class="muted small">Points for each of your skills a posting mentions (old points model; Chance × Worth never scores coverage). Skills marked "no" are gaps in both models. "On your resume" follows your resume file (content.mjs), so it can't be switched here: change the resume, then ask Claude to update the flags.</p>
       <table class="skill-table"><tr><th>Skill</th><th>On your resume</th><th>Points</th></tr>
       ${d.skills.map((s, i) => `<tr><td>${esc(s.key)}</td><td>${s.has === true ? '<span class="chip ok">yes</span>' : s.has === 'adjacent' ? '<span class="chip lav" title="' + esc(s.note || '') + '">via degree</span>' : '<span class="chip gap">no (a gap when asked)</span>'}</td>
         <td>${s.has === false ? '<span class="muted small">−' + d.gapPenaltyEach + ' when required</span>' : `<input type="number" class="num" min="0" max="20" value="${s.weight}" data-path="skills.${i}.weight" data-kind="num" aria-label="points">`}</td></tr>`).join('')}</table>
@@ -696,14 +805,14 @@ async function prefs() {
       ${numField('Bonus points', 'bonuses.preferredIndustry', '', 0, 100)}
     </div>
 
-    <div class="card"><h3>🎯 Sections and prep</h3><div class="grid2">
+    <div class="card"><h3>🎯 Sections (old points model) and prep</h3><div class="grid2">
       ${numField('"Apply today": lowest score', 'tiers.applyTodayMinScore', '', 0, 200)}${numField('"Apply today": newest within (hours)', 'tiers.applyTodayMaxAgeHours', '', 1, 10000)}
       ${numField('"Strong": lowest score', 'tiers.strongMinScore', '', 0, 200)}${numField('"Stretch": lowest score', 'tiers.stretchMinScore', '', 0, 200)}
       ${numField('"Stretch": reaches adding up to at least (points)', 'tiers.stretchReachMin', '', 0, 100)}${numField('"Read the posting first": lowest score', 'tiers.checkMinScore', '', 0, 200)}</div>
       ${rangeField('Prep packets queued per run', 'topN', 0, 30, 1, 'n', 'The best roles without a packet get queued for Claude after each run.')}
     </div>
 
-    <div class="card"><h3>➖ Minus points</h3><div class="grid2">${Object.keys(d.penalties).map((k) => numField(PEN_LABEL[k] || k, `penalties.${k}`, '', 0, 100)).join('')}${numField(`Past tie bonus${(d.pastTies || []).length ? ` (${d.pastTies.map((t) => t.name).join(', ')})` : ''}`, 'bonuses.pastTie', '', 0, 100)}</div></div>
+    <div class="card"><h3>➖ Minus points (old points model)</h3><div class="grid2">${Object.keys(d.penalties).map((k) => numField(PEN_LABEL[k] || k, `penalties.${k}`, '', 0, 100)).join('')}${numField(`Past tie bonus${(d.pastTies || []).length ? ` (${d.pastTies.map((t) => t.name).join(', ')})` : ''}`, 'bonuses.pastTie', '', 0, 100)}</div></div>
 
     <div class="card"><h3>🔎 Adzuna search</h3><p class="muted small">Each search term costs about one Adzuna call per run (your plan allows 500 a day).${WEB() ? ' Used by runs on Alex\'s PC only.' : ''}</p>
       ${chipList('adzuna.what', 'Add a search term')}

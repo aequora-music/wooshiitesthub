@@ -4,7 +4,7 @@
 // Greenhouse is light here: the board lists come without posting text, then the text is fetched only for
 // titles that pass the data-title check (277 boards with content=true is far too heavy for a phone).
 import { greenhouse, lever, ashby } from './sources/ats.mjs';
-import { huntCore, summarize } from './hunt-core.mjs';
+import { huntCore, summarize, runModel } from './hunt-core.mjs';
 import { pool } from './http.mjs';
 import { appJob } from './report-core.mjs';
 
@@ -69,7 +69,7 @@ export async function runWebHunt({ cfg, companies, getJSON, earlierRuns = [], tr
   const header = {
     version: 1, stamp: stamp || webStamp(now), runAt: hunt.runAt, runLabel, where: 'web', note: WEB_NOTE, dry: false, firstRun: hunt.firstRun,
     summary, sources: hunt.sourceStats.map(({ failed, ...s }) => s), tiers, dropCounts, hiddenSkip: hunt.hiddenSkip, adzunaUsed: false, queue: 0,
-    kept: hunt.kept.length, secs: Math.round((Date.now() - hunt.started) / 1000), log: lines,
+    ...runModel(hunt), kept: hunt.kept.length, secs: Math.round((Date.now() - hunt.started) / 1000), log: lines,
   };
   return { header, jobs: hunt.kept.map(appJob) };
 }

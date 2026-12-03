@@ -64,7 +64,10 @@ function takeText(j, e) {
 // Re-score one role from the app (lib/report-core.mjs appJob shape) with a pasted posting, at once,
 // without a new run. Leave-out reasons show as a note, like roles added by hand: she chose to look at it.
 // Returns the role in the same appJob shape, keeping her status, prep and run fields.
-export function rescoreWithText(appRole, text, cfg, { now = new Date() } = {}) {
+// The role is re-scored with its run's own model (appRole.scoreModel; roles saved before Dec 2 have none, which
+// means points), so a run never mixes scales; payByClass = that run's pay medians for an unlisted pay (hire model).
+export function rescoreWithText(appRole, text, cfgIn, { now = new Date(), scoreModel = null, payByClass = null } = {}) {
+  const cfg = { ...cfgIn, scoreModel: scoreModel || appRole.scoreModel || 'points' };
   const tags = appRole.tags || [];
   const predicted = tags.includes('pay is Adzuna estimate');
   const j = {
@@ -80,6 +83,7 @@ export function rescoreWithText(appRole, text, cfg, { now = new Date() } = {}) {
   const leftOut = j.a.drop.slice();
   j.a.drop = [];
   if (leftOut.length) j.a.tags = [...j.a.tags, `the finder would leave it out: ${leftOut.join('; ')}`];
+  an.imputePay([j], payByClass || {});
   j.score = j.a.score;
   j.tier = leftOut.length ? 'more' : an.tier(j.a);
   j.payText = j.pay ? payText(j.pay) : appRole.pay;
@@ -94,8 +98,9 @@ export function rescoreWithText(appRole, text, cfg, { now = new Date() } = {}) {
 
 // The app's view of a saved run (both doors): a snippet role whose posting she pasted after the run, or a role
 // scored from an older paste, is re-scored from the newest paste. `runAt` times it like the rest of the run, so
-// freshness points match. Roles she added by hand keep their own text.
-export function withPastedText(jobs, store, cfg, { runAt } = {}) {
+// freshness points match; `payByClass` is the run's (hire model). Each role keeps its run's score model.
+// Roles she added by hand keep their own text.
+export function withPastedText(jobs, store, cfg, { runAt, payByClass = null } = {}) {
   const byId = store?.byId || {};
   const entries = Object.values(byId).filter((e) => e && e.text);
   if (!entries.length) return jobs;
@@ -108,6 +113,6 @@ export function withPastedText(jobs, store, cfg, { runAt } = {}) {
     if (!snippet && j.textFrom !== 'pasted') return j;
     const e = byId[j.id] || byKey.get(j.key || jobKey(j));
     if (!e?.text || (j.textFrom === 'pasted' && j.text === e.text)) return j;
-    return { ...rescoreWithText(j, e.text, cfg, { now: at }), pastedAt: e.pastedAt };
+    return { ...rescoreWithText(j, e.text, cfg, { now: at, payByClass }), pastedAt: e.pastedAt };
   });
 }
