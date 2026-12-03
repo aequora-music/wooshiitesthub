@@ -54,11 +54,12 @@ const safeRe = (p) => { try { return new RegExp(p, 'i'); } catch { return /$^/; 
 // Her skills ("on your resume" in Preferences): the ones that can stand in for a gap in an "X or Y" list.
 export const haveSkills = (cfgSkills = []) => cfgSkills.filter((s) => s.has === true).map((s) => ({ key: s.key, re: safeRe(s.pattern) }));
 
-// Catalog nodes plus her own, each with its regex, and whether her resume already has it.
+// Catalog nodes plus her own, each with its regex, and whether her resume already has it. A skill her degree covers
+// ('adjacent': statistics) counts as met, never a gap (Alex, Dec 2, #18); the Grow page can still offer going deeper.
 export function compileNodes(grow, cfgSkills = []) {
   const has = new Map(cfgSkills.map((s) => [s.key, s.has]));
   return [...NODES, ...(grow?.custom || []).map(customNode)].map((n) => ({
-    ...n, re: safeRe(n.pattern), skipRe: n.skip ? safeRe(n.skip) : null, owned: !!n.cfgKey && has.get(n.cfgKey) === true, baseLevel: n.cfgKey && has.get(n.cfgKey) === 'adjacent' ? 1 : 0,
+    ...n, re: safeRe(n.pattern), skipRe: n.skip ? safeRe(n.skip) : null, owned: !!n.cfgKey && (has.get(n.cfgKey) === true || has.get(n.cfgKey) === 'adjacent'), baseLevel: n.cfgKey && has.get(n.cfgKey) === 'adjacent' ? 1 : 0,
   }));
 }
 

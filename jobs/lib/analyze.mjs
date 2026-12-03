@@ -476,6 +476,8 @@ export function makeAnalyzer(cfg) {
         const name = n.cfgKey || n.name;
         a.gapSev[name] = sev;
         if (sev === 'M') continue;
+        // A required second language is disqualifying (she speaks none; Alex, Dec 2, #18). Preferred stays a gap.
+        if (sev === 'R' && n.cfgKey === 'a second language') { a.drop.push('requires a second language'); continue; }
         const how = sev === 'R' ? 'required' : sev === 'P' ? 'preferred' : 'listed next to a tool she has';
         f('chance', 'gap', `missing ${name} (${how})`, H.gap[sev], { gap: id, sev, tree: !!n.tree });
       }

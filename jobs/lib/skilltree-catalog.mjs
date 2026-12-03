@@ -232,6 +232,7 @@ export const NODES = [
   {
     id: 'statistics', name: 'Statistics for analysts', icon: '📐', branch: 'stats', cfgKey: 'statistics', profile: 'method',
     pattern: '\\bstatistic(s|al)\\b|regression|hypothesis test|significance test|confidence interval', altKeys: [],
+    // A plain statistics ask is met by her degree (never a gap, in the job score and in Grow); the levels are for going deeper.
     // "Degree in Statistics, CS or a related field" is a degree ask her Data Science degree meets, not a skill gap.
     skip: '\\b(degree|bachelor|master|ba/bs|bs/ms|ms/phd|ph\\.?d|major in|quantitative field|related field)\\b',
     transfer: { R: 0.3, Python: 0.2, 'scikit-learn': 0.15 }, prereqs: [],
