@@ -238,7 +238,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       push({ type: 'progress', stage: 'report', message: 'Saving your list…' });
       await saveRun(out.header, out.jobs, 'web');
       return out.header;
-    })().then((hd) => { h.result = hd; push({ type: 'finished', stamp: hd.stamp, kept: hd.kept, tiers: hd.tiers, summary: hd.summary, secs: hd.secs }); })
+    })().then((hd) => { h.result = hd; push({ type: 'finished', stamp: hd.stamp, kept: hd.kept, tiers: hd.tiers, summary: hd.summary, secs: hd.secs, scoreModel: hd.scoreModel }); })
       .catch((e) => { h.error = String(e?.message || e); push({ type: 'failed', message: h.error }); })
       .finally(() => { h.running = false; });
     return true;

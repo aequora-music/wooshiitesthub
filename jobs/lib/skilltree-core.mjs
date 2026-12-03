@@ -131,11 +131,20 @@ export function runContext(jobs, cfg = {}) {
 }
 
 // A role scored by the hire model (Dec 2): its factor lines.
-export const isHireRole = (job) => job?.scoreModel === 'hire' && Array.isArray(job.factors) && job.factors.length > 0;
-// Grow's base odds for a role: its Chance without the gaps Grow can plan (tree gaps). Gaps outside the tree (SAP, CPA,
-// a required language…) stay in; so do title, years, degree, freshness, remote and the rest. Old runs: 1.
+// Fit runs (Dec 3) carry the same shape: fit items ({ side: 'fit', gap?, sev?, tree? }) and the worth lines.
+export const isHireRole = (job) => (job?.scoreModel === 'hire' || job?.scoreModel === 'fit') && Array.isArray(job.factors) && job.factors.length > 0;
+// Grow's base for a role. Hire runs: its Chance without the gaps Grow can plan (tree gaps); gaps outside the tree (SAP,
+// CPA, a required language…), title, years, degree and the rest stay in. Fit runs: the fit she'd have with every tree
+// gap filled (years, degree, clearance and gaps outside the tree stay), as a share; a fit that can't be measured
+// (snippet) is 1, as on old runs. Old runs: 1.
 export function baseOdds(job) {
   if (!isHireRole(job)) return 1;
+  if (job.scoreModel === 'fit') {
+    const items = job.factors.filter((f) => f.side === 'fit');
+    const w = items.reduce((t, f) => t + (Number(f.w) || 0), 0);
+    if (!w || job.fit == null) return 1;
+    return items.reduce((t, f) => t + (Number(f.w) || 0) * (f.gap && f.tree ? 1 : Number(f.met) || 0), 0) / w;
+  }
   return job.factors.filter((f) => f.side === 'chance' && !(f.gap && f.tree)).reduce((t, f) => t * (Number(f.x) || 0), 1);
 }
 // Required gaps the analyzer found that no Grow skill covers: such a role can't be cleared here.

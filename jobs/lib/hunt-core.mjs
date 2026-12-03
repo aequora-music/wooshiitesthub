@@ -2,7 +2,7 @@
 // fetch boards -> fold duplicates -> seen-before bookkeeping -> filter -> score -> tier -> rank, then the
 // run's arithmetic. Everything outside (stores, tracker, .env keys, reports) comes in and goes out as data.
 import { ATS } from './sources/ats.mjs';
-import { makeAnalyzer } from './analyze.mjs';
+import { makeAnalyzer, fitOrder } from './analyze.mjs';
 import { observe, trackerIndex } from './store-core.mjs';
 import { foldDuplicates } from './dedupe.mjs';
 import { payText } from './report-core.mjs';
@@ -127,7 +127,9 @@ export async function huntCore(options) {
   const payByClass = an.imputePay(kept);
   for (const j of kept) { j.score = j.a.score; j.tier = an.tier(j.a); }
   step('rank', 'Ranking…');
-  kept.sort((a, b) => b.score.total - a.score.total);
+  // Fit runs: by place (LA and San Diego first, remote last), then fit, then newest; a section's roles are equals by
+  // fit. Other runs: by score.
+  kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder) : (a, b) => b.score.total - a.score.total);
   return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass };
 }
 
@@ -143,8 +145,28 @@ function familyLine(kept) {
   return `Score: Chance × Worth / 100. Title families kept: analyst, BI or data ${data} + adjacent ${adj} + other ${other} = ${data + adj + other}.`;
 }
 
+// Fit model: what the score is, and the fit bands of the roles it could measure.
+function fitLine(kept) {
+  const n = (f) => kept.filter(f).length;
+  const scored = kept.filter((j) => j.score?.total != null);
+  const b = (lo, hi) => scored.filter((j) => j.score.total >= lo && j.score.total < hi).length;
+  const thin = n((j) => j.score?.thin);
+  return `Score: fit = the share of what the posting asks that she has (each required item 1, each preferred item ½; years count as her 3 over the years asked). Fit measured on ${scored.length}: 90+ ${b(90, 101)}, 80–89 ${b(80, 90)}, 70–79 ${b(70, 80)}, under 70 ${b(0, 70)}. Not measured: snippets ${n((j) => j.a?.snippet)}${thin ? ` + postings naming none of her checkable tools ${thin}` : ''}.`;
+}
+// Where the kept roles are, per section (fit runs list local roles first inside each section).
+function placeLine(kept, tiers) {
+  const local = (j) => !String(j.a?.loc).startsWith('remote');
+  const names = { apply: 'best fit', strong: 'good fit', check: 'read the posting first', stretch: 'reach', more: 'more' };
+  return `Local (LA, San Diego, OC) vs remote by section: ${TIERS.map((t) => `${names[t]} ${kept.filter((j) => j.tier === t && local(j)).length} + ${kept.filter((j) => j.tier === t && !local(j)).length}`).join(', ')}. Remote roles from Himalayas: ${kept.filter((j) => j.source === 'himalayas').length} of ${kept.length}.`;
+}
+
 // How many kept roles rest on a snippet, and where they went.
-function snippetLine(kept, tiers) {
+function snippetLine(kept, tiers, scoreModel) {
+  if (scoreModel === 'fit') {
+    const snip = kept.filter((j) => j.a?.snippet).length;
+    const pasted = kept.filter((j) => j.a?.textFrom === 'pasted').length;
+    return snip || pasted ? `Snippet only (Adzuna shares 500 characters, so her fit can't be measured): ${snip}, all in "read the posting first".${pasted ? ` Scored from a pasted full posting: ${pasted}.` : ''}` : '';
+  }
   const snip = kept.filter((j) => j.a?.snippet);
   const pasted = kept.filter((j) => j.a?.textFrom === 'pasted').length;
   if (!snip.length && !pasted) return '';
@@ -161,14 +183,17 @@ export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, first
   const atsBoards = sourceStats.filter((s) => ats[s.name]).reduce((t, s) => t + s.boards - s.failures, 0);
   const summary = [
     `Fetched ${all.length} postings: ${sourceStats.map((s) => `${s.name} ${s.jobs}`).join(' + ')}; ${atsBoards} employer boards answered.`,
-    scoreModel === 'hire'
+    scoreModel !== 'points'
       ? `${dataish.length} pass the title gate (an analyst, BI or data title, or another title whose duties and requirements name SQL plus another of her core skills, or any 3); the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`
       : `${dataish.length} have data words in the title; the other ${all.length} − ${dataish.length} = ${all.length - dataish.length} are counted, not logged.`,
     `Same company and title folded: ${dataish.length} − ${reps.length} = ${dataish.length - reps.length} duplicates, leaving ${reps.length} distinct roles.`,
     `Filters dropped ${dropped.length}${hiddenSkip ? ` and ${hiddenSkip} are marked skip` : ''}; kept ${reps.length} − ${dropped.length}${hiddenSkip ? ` − ${hiddenSkip}` : ''} = ${kept.length}.`,
-    `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
-    snippetLine(kept, tiers),
-    scoreModel === 'hire' ? familyLine(kept) : '',
+    scoreModel === 'fit'
+      ? `Kept by section: best fit ${tiers.apply} + good fit ${tiers.strong} + read the posting first ${tiers.check} + reach ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`
+      : `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
+    snippetLine(kept, tiers, scoreModel),
+    scoreModel === 'hire' ? familyLine(kept) : scoreModel === 'fit' ? fitLine(kept) : '',
+    scoreModel === 'fit' ? placeLine(kept, tiers) : '',
     `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, San Diego ${count(kept, (j) => j.a.loc === 'sd')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,
     firstRun ? 'First run, so every role counts as new.' : `New since the last run: ${count(kept, (j) => j.isNew)} kept roles.`,
     queue.length ? `Prep: ${queue.length} roles queued for a Claude session (prep/${stamp}/queue.json). Snippet-only roles get no packet until the full posting is pasted.` : 'No prep queued.',

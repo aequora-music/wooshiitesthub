@@ -1,6 +1,37 @@
 {
  "_about": "Neutral settings for the public web build. Your own settings, skills and resume arrive from your account after you sign in.",
- "scoreModel": "hire",
+ "scoreModel": "fit",
+ "fit": {
+  "_about": "Fit model (Dec 3, 2026; docs/fit-model.md): score = the share of what the posting asks that she has. Each required item counts 1 and each preferred item 0.5; years count as herYears over the years asked. Nothing about freshness, applicant pools, who posted it, pay or place is in the score. Sections use OPM's category cutoffs (best 90, good 80, qualified 70). A required master's, PhD, clearance or a listed credential keeps a role out of Best and Good fit. Within a section roles are listed by place (placeOrder), then fit, then newest. scoreModel 'hire' (Dec 2) and 'points' remain as rollbacks.",
+  "herYears": 3,
+  "weight": {
+   "required": 1,
+   "preferred": 0.5
+  },
+  "seniorAssumedYears": 5,
+  "best": 90,
+  "good": 80,
+  "qualified": 70,
+  "reachPayMin": 116000,
+  "credentials": [
+   "CPA",
+   "PMP",
+   "Six Sigma"
+  ],
+  "notItems": [
+   "stakeholders",
+   "Google Workspace"
+  ],
+  "minSkillItems": 1,
+  "placeOrder": {
+   "la": 0,
+   "sd": 0,
+   "la-remote": 1,
+   "oc": 2,
+   "remote-us": 3,
+   "remote-unclear": 4
+  }
+ },
  "hire": {
   "_about": "Scoring v2 (Dec 2, 2026; docs/hireability-model.md): score = Chance x Worth / 100. Every number here is a prior, not a measurement (DECISIONS.md #18). herYears is a fact about her for Alex to confirm: her dated roles are Data Analytics Instructor (2025-2026), Business Intelligence Engineer Intern (2023) and Research Lab Manager (2021-2022); how an internship and teaching count is the employer's call. Sections use applyMinScore, strongMinScore and checkMinScore, fixed numbers set once from the Dec 2 before/after run (PROGRESS.md).",
   "herYears": 3,

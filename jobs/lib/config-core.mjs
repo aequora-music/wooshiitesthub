@@ -126,7 +126,25 @@ export function validateSearch(c) {
 
   // The hire model (Dec 2, 2026). Every key is optional: settings saved before then have no `hire` block and
   // no `scoreModel`, and the code defaults (lib/analyze.mjs HIRE) fill in.
-  if (c.scoreModel != null && !['hire', 'points'].includes(c.scoreModel)) err('scoreModel', 'must be "hire" or "points"');
+  if (c.scoreModel != null && !['fit', 'hire', 'points'].includes(c.scoreModel)) err('scoreModel', 'must be "fit", "hire" or "points"');
+  // The fit model (Dec 3, 2026): every key optional; lib/analyze.mjs FIT fills in.
+  if (c.fit != null) {
+    const ft = c.fit;
+    if (!isObj(ft)) err('fit', 'must be a settings block');
+    else {
+      if (ft.herYears != null) num('fit.herYears', ft.herYears, 0, 40);
+      if (ft.seniorAssumedYears != null) num('fit.seniorAssumedYears', ft.seniorAssumedYears, 1, 40);
+      for (const k of ['best', 'good', 'qualified']) if (ft[k] != null) num(`fit.${k}`, ft[k], 0, 100);
+      if (ft.best != null && ft.good != null && ft.good > ft.best) err('fit.good', 'must not be above "best"');
+      if (ft.reachPayMin != null) num('fit.reachPayMin', ft.reachPayMin, 0, 10000000);
+      if (ft.minSkillItems != null) num('fit.minSkillItems', ft.minSkillItems, 0, 50);
+      if (ft.weight != null) {
+        if (!isObj(ft.weight)) err('fit.weight', 'must be a settings block');
+        else for (const k of ['required', 'preferred']) if (ft.weight[k] != null) num(`fit.weight.${k}`, ft.weight[k], 0, 10);
+      }
+      for (const k of ['credentials', 'notItems']) if (ft[k] != null && !Array.isArray(ft[k])) err(`fit.${k}`, 'must be a list');
+    }
+  }
   for (const key of ['titleGroups', 'titleOut', 'skills']) if (Array.isArray(c[key])) c[key].forEach((x, i) => { if (x?.model != null && !['hire', 'points'].includes(x.model)) err(`${key}[${i}].model`, 'must be "hire" or "points"'); });
   if (c.hire != null) {
     const h = c.hire;

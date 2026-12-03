@@ -208,15 +208,63 @@ export function hireSettings(cfg) {
   }
   return out;
 }
-// "hire" unless the settings ask for the old points model.
-export const scoreModelOf = (cfg) => (cfg?.scoreModel === 'points' ? 'points' : 'hire');
+// ---------- the fit model (Dec 3, 2026; docs/fit-model.md) ----------
+// Alex, Dec 3: "odds of hearing back" is unsubstantiated; score only how well her skills line up with the posting.
+// Fit = 100 x (sum of met x weight) / (sum of weight) over what the posting itself asks: each of her skills and each
+// gap it names, its years, its degree, a clearance. Nothing about freshness, applicant pools, who posted it, pay or
+// place goes into the score; those stay filters, facts and ordering. Basis (docs/fit-model.md): demands-abilities fit
+// (Kristof-Brown et al. 2005), LinkedIn's "x of y skills match" (y = what the job asks), and OPM category rating
+// (minimum qualifications first, then fixed categories: 90 / 80 / 70 in the published agency examples).
+export const FIT = {
+  herYears: 3, // her claimable years (instructor 2025-26, BI intern 2023, lab manager 2021-22): Alex confirmed 3 (DECISIONS #18)
+  weight: { required: 1, preferred: 0.5 }, // a preferred item counts half: the one number here that is a choice, not a count
+  // A senior, lead or manager title that states no years is counted as asking this many (an assumption, shown on the role).
+  seniorAssumedYears: 5,
+  // OPM category cutoffs (Best qualified 90+, Well qualified 80+, Qualified 70+), fixed before any run.
+  best: 90, good: 80, qualified: 70,
+  // Reach: under `qualified` or short a credential, with a posted (or Adzuna-estimated) pay midpoint at least this.
+  reachPayMin: 116000,
+  // Catalog keys that are credentials (a license or certificate, not a tool): required ones keep a role out of Best and Good fit.
+  credentials: ['CPA', 'PMP', 'Six Sigma'],
+  // A narrower skill of hers counts once with its parent when both are named (MySQL is SQL; Power Query and VBA are Excel).
+  mergeInto: { MySQL: 'SQL', 'Power Query': 'Excel', VBA: 'Excel', 'scikit-learn': 'Python' },
+  // Soft or office skills of hers that the gap catalog has no counterpart for: counting them only when she has them
+  // would lift every fit one way, so they are shown but not counted.
+  notItems: ['stakeholders', 'Google Workspace'],
+  // A fit needs at least this many tools or methods (hers or gaps) named in the posting; with none, years and degree
+  // alone say nothing about her skills, and the role goes to "Read the posting first".
+  minSkillItems: 1,
+  // Level numbers after the job word count as a senior title ("Analytics Engineer 5", "Data Analyst IV").
+  levelPattern: '\\b(analyst|engineer|scientist|developer|specialist)\\s+(iv|v|vi|[4-9])\\b',
+  // Within a section the roles are equals by fit (OPM: categories are not ranked inside), so they are listed by her
+  // place order (BRIEF.md: LA and San Diego first, Orange County next, remote last), then fit, then newest.
+  placeOrder: { la: 0, sd: 0, 'la-remote': 1, oc: 2, 'remote-us': 3, 'remote-unclear': 4 },
+};
+export function fitSettings(cfg) {
+  const out = { ...FIT };
+  for (const [k, v] of Object.entries(cfg?.fit || {})) {
+    if (k.startsWith('_')) continue;
+    out[k] = isObj(v) && isObj(FIT[k]) ? { ...FIT[k], ...v } : v;
+  }
+  return out;
+}
+// Listing order inside a section on fit runs: place, then fit, then newest. Browser-safe; the app has its own copy.
+export function fitOrder(placeOrder = FIT.placeOrder) {
+  const p = (j) => placeOrder[j.loc ?? j.a?.loc] ?? 9;
+  const s = (j) => (typeof j.score === 'number' ? j.score : j.score?.total ?? -1);
+  const age = (j) => j.age ?? j.a?.ageHours ?? 0;
+  return (a, b) => p(a) - p(b) || s(b) - s(a) || age(a) - age(b);
+}
+
+// "fit" unless the settings ask for the Dec 2 hire model or the old points model.
+export const scoreModelOf = (cfg) => (cfg?.scoreModel === 'points' ? 'points' : cfg?.scoreModel === 'hire' ? 'hire' : 'fit');
 
 // The settings a role's page explains its score with (GET /api/job on both doors, app/server.mjs and
 // lib/cloud-api.mjs): one list, so a key can't go missing on one door ("Points by place: 0", Dec 2).
 export function jobSettings(cfg) {
   const pick = ['payFloorAnnual', 'contractMinHourly', 'penalties', 'bonuses', 'skillsPointsMax', 'payFullScoreAnnual', 'maxAgeDays', 'tiers', 'gapPenaltyEach', 'gapPenaltyMax', 'locationPoints', 'yearsPoints', 'freshness'];
   const { gateSkills, ...hire } = hireSettings(cfg);
-  return { ...Object.fromEntries(pick.map((k) => [k, cfg[k]])), scoreModel: scoreModelOf(cfg), hire: { ...hire, gateSkills: gateSkills.map((s) => s.key) } };
+  return { ...Object.fromEntries(pick.map((k) => [k, cfg[k]])), scoreModel: scoreModelOf(cfg), hire: { ...hire, gateSkills: gateSkills.map((s) => s.key) }, fit: fitSettings(cfg) };
 }
 
 // Title families for the hire model's title factor: titleGroups[].family ('data' unless marked; the business or
@@ -237,12 +285,17 @@ export function makeAnalyzer(cfg) {
   const re = (p, f = 'i') => new RegExp(p, f);
   const model = scoreModelOf(cfg);
   const H = hireSettings(cfg);
-  // Entries marked `model: "hire"` or `model: "points"` apply only under that model; disabled ones never.
-  const inModel = (x) => !x.disabled && (!x.model || x.model === model);
+  const FT = fitSettings(cfg);
+  // The fit model reads postings the way the hire model does (the wider title gate, the gap catalog, the degree
+  // parser); only the score and the sections differ. `wide` = either of them.
+  const wide = model !== 'points';
+  const gen = wide ? 'hire' : 'points';
+  // Entries marked `model: "hire"` (both wide models) or `model: "points"` apply only under that model; disabled ones never.
+  const inModel = (x) => !x.disabled && (!x.model || x.model === gen);
   const groups = cfg.titleGroups.filter(inModel).map((g) => ({ ...g, re: re(g.pattern) }));
   const outs = cfg.titleOut.filter(inModel).map((o) => ({ ...o, re: re(o.pattern) }));
   const descOuts = (cfg.descriptionOut || []).map((o) => ({ ...o, re: re(o.pattern) }));
-  const skillList = cfg.skills.filter((s) => !s.model || s.model === model);
+  const skillList = cfg.skills.filter((s) => !s.model || s.model === gen);
   const skills = skillList.map((s) => ({ ...s, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
   const senior = re(cfg.seniorPattern);
   const junior = re(cfg.juniorPattern);
@@ -262,10 +315,14 @@ export function makeAnalyzer(cfg) {
   const AREA_OFF = { la: 'LA switched off', sd: 'San Diego switched off', oc: 'Orange County switched off', remote: 'remote switched off' };
   // Hire model: the gate's core skills, the gap catalog (Grow's skills plus the extra hard requirements), title words.
   const gateSkills = (H.gateSkills || []).map((s) => ({ key: s.key, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
-  const gapNodes = model === 'hire' ? jobGapNodes(cfg.skills) : [];
+  const gapNodes = wide ? jobGapNodes(cfg.skills) : [];
   const gapById = new Map(gapNodes.map((n) => [n.id, n]));
-  const have = model === 'hire' ? haveSkills(cfg.skills) : [];
+  const have = wide ? haveSkills(cfg.skills) : [];
+  // Fit model: her skills (and the one her degree covers) as nodes for the same line reader, so what she has is
+  // classed required / preferred exactly the way gaps are.
+  const metNodes = model === 'fit' ? skills.filter((s) => s.has === true || s.has === 'adjacent').map((s) => ({ id: s.key, key: s.key, re: s.re, owned: false, adjacent: s.has === 'adjacent' })) : [];
   const leadRe = re(H.leadPattern), managerRe = re(H.managerPattern);
+  const levelRe = re(FT.levelPattern);
   const CORE = ['SQL', 'Tableau', 'Power BI', 'BigQuery', 'Python', 'R'];
 
   const titleGroup = (title) => groups.find((g) => g.re.test(title)) || null;
@@ -436,6 +493,11 @@ export function makeAnalyzer(cfg) {
       a.score = hireScore(job, a, req);
       return a;
     }
+    if (model === 'fit') {
+      a.stretch = false;
+      a.score = fitScore(job, a, req);
+      return a;
+    }
     a.stretch = a.reach.length > 0 && a.reachPoints >= (cfg.tiers.stretchReachMin ?? REACH_STRETCH_MIN);
     a.score = score(job, a);
     if (a.snippet) a.score.parts.push({ label: `fit unverified: only ${text.length} characters of the posting, so ${a.unchecked.join(', ')} unknown`, points: 0 });
@@ -513,18 +575,107 @@ export function makeAnalyzer(cfg) {
     if (a.tags.includes('no pay range listed')) f('chance', 'noPayInCA', 'no pay range (California requires one)', H.noPayInCA);
     if (snip) f('chance', 'unverified', `fit unverified: only ${(job.text || '').length} characters of the posting, so ${a.unchecked.join(', ')} unknown`, 1);
 
-    // Worth: pay, place, contract.
+    factors.push(...worthLines(job, a));
+    return totals(factors, snip);
+  }
+
+  // Worth: pay, place, contract. The hire model scores with them; the fit model keeps them only as facts for Grow's
+  // niceness and the Reach section's pay line, never in the score.
+  function worthLines(job, a) {
+    const out = [];
+    const f = (key, label, x, extra = {}) => out.push({ side: 'worth', key, label, x: fx(x), ...extra });
     const p = job.pay;
     if (p?.annualMax) {
       const mid = p.annualMin ? (p.annualMin + p.annualMax) / 2 : p.annualMax;
-      f('worth', 'pay', `pay: midpoint $${Math.round(mid / 1000)}k${p.predicted ? ' (Adzuna estimate)' : ''}`, payFactor(mid), { mid, payKind: p.predicted ? 'estimate' : 'posted' });
+      f('pay', `pay: midpoint $${Math.round(mid / 1000)}k${p.predicted ? ' (Adzuna estimate)' : ''}`, payFactor(mid), { mid, payKind: p.predicted ? 'estimate' : 'posted' });
     } else {
       // Filled in from the run's median for the same title class once every role is scored (imputePay).
-      f('worth', 'pay', 'pay: not listed (estimated)', H.pay.unknown, { payKind: 'none' });
+      f('pay', 'pay: not listed (estimated)', H.pay.unknown, { payKind: 'none' });
     }
-    if (a.loc) f('worth', 'place', `place: ${a.loc}`, H.place[a.loc] ?? 1);
-    if (a.tags.includes('contract')) f('worth', 'contract', 'contract', H.contract);
-    return totals(factors, snip);
+    if (a.loc) f('place', `place: ${a.loc}`, H.place[a.loc] ?? 1);
+    if (a.tags.includes('contract')) f('contract', 'contract', H.contract);
+    return out;
+  }
+
+  // ---------- fit model: the share of what the posting asks that she has ----------
+  // Items { side: 'fit', key, label, req: 'required' | 'preferred', w, met (0-1) }; a gap item also carries gap (its
+  // id), sev and tree, the same fields Grow reads on the hire model. Full posting only: a snippet has no fit.
+  const BACHELOR_ASK = /\b(bachelor'?s?|b\.\s?[as]\.|b[as]\/b[as]|undergraduate degree|(4|four)[- ]year degree|degree in)\b/i;
+  function fitScore(job, a, req) {
+    const items = [];
+    const add = (key, label, kind, met, extra = {}) => items.push({ side: 'fit', key, label, req: kind, w: FT.weight[kind], met: fx(met), ...extra });
+    const title = job.title || '';
+    a.gapSev = {};
+    a.fitGate = [];
+    const note = a.snippet ? `fit unknown: only ${(job.text || '').length} characters of the posting, so ${a.unchecked.join(', ')} unknown` : '';
+    if (!a.snippet && job.text) {
+      // Her skills the posting asks for: title and requirement lines, required unless the line or its heading says
+      // preferred; a mention outside the requirements is not an ask. A narrower skill counts once with its parent.
+      const rank = { R: 2, P: 1 };
+      const hers = {};
+      for (const [k, sev] of Object.entries(jobNeeds(job, metNodes, []) || {})) {
+        if (sev === 'M') continue;
+        const key = FT.mergeInto[k] || k;
+        if (!hers[key] || rank[sev] > rank[hers[key]]) hers[key] = sev;
+      }
+      for (const [key, sev] of Object.entries(hers)) {
+        if (FT.notItems.includes(key)) continue;
+        const adj = metNodes.find((n) => n.key === key)?.adjacent;
+        add('has', `${key}${adj ? ' (her Data Science degree covers it)' : ''}`, sev === 'P' ? 'preferred' : 'required', 1, { skill: key });
+      }
+      // What she doesn't have, from the same gap catalog the hire model and Grow use.
+      for (const [id, sev] of Object.entries(jobNeeds(job, gapNodes, have) || {})) {
+        const n = gapById.get(id);
+        const name = n.cfgKey || n.name;
+        a.gapSev[name] = sev;
+        if (sev === 'M' || sev === 'A') continue; // a mention, or listed next to a tool she has ("Tableau or Looker")
+        // A required second language is disqualifying (she speaks none; Alex, Dec 2, #18). Preferred stays a gap.
+        if (sev === 'R' && n.cfgKey === 'a second language') { a.drop.push('requires a second language'); continue; }
+        const kind = sev === 'R' ? 'required' : 'preferred';
+        add('gap', `missing ${name} (${kind})`, kind, 0, { gap: id, sev, tree: !!n.tree });
+        if (sev === 'R' && FT.credentials.includes(n.cfgKey)) a.fitGate.push(name);
+      }
+      a.skills.gaps = Object.entries(a.gapSev).filter(([, s]) => s !== 'M').map(([k]) => k);
+
+      // Experience: the share of the asked years she has (3 of 4 = 0.75). A senior, lead or manager title with no
+      // years stated counts as asking seniorAssumedYears, labelled as an assumption.
+      const yrs = (n) => `${n}+ year${n === 1 ? '' : 's'}`;
+      if (a.years != null) {
+        add('years', a.years <= FT.herYears ? `asks ${yrs(a.years)}: she has ${FT.herYears}` : `asks ${yrs(a.years)}: she has ${FT.herYears} (${FT.herYears} of ${a.years})`, 'required', Math.min(1, FT.herYears / a.years));
+      } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title)) {
+        add('years', `${a.manager ? 'manager' : 'senior or lead'} title, no years stated: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${FT.herYears})`, 'required', Math.min(1, FT.herYears / FT.seniorAssumedYears), { assumed: true });
+      }
+      if (a.yearsPreferred != null && a.yearsPreferred > (a.years ?? 0)) {
+        add('yearsPreferred', `prefers ${yrs(a.yearsPreferred)}: she has ${FT.herYears}`, 'preferred', Math.min(1, FT.herYears / a.yearsPreferred));
+      }
+      // Degree: hers is a B.A. in Data Science (UC Berkeley, 2022). A required master's or PhD is a minimum
+      // qualification she can't meet, so it also keeps the role out of Best and Good fit.
+      const d = a.degree || {};
+      if (d.masters === 'required') { add('degree', "asks a master's degree: she has a B.A.", 'required', 0); a.fitGate.push("master's degree"); }
+      else if (d.phd === 'required') { add('degree', 'asks a PhD: she has a B.A.', 'required', 0); a.fitGate.push('PhD'); }
+      else if (BACHELOR_ASK.test(req.found ? req.text : job.text)) add('degree', "asks a bachelor's degree: she has a B.A. in Data Science", 'required', 1);
+      if (d.masters === 'preferred') add('degree', "prefers a master's degree: she has a B.A.", 'preferred', 0);
+      if (d.phd === 'preferred') add('degree', 'prefers a PhD: she has a B.A.', 'preferred', 0);
+      if (a.tags.includes('stretch: security clearance required')) { add('clearance', 'asks a security clearance: she has none', 'required', 0); a.fitGate.push('security clearance'); }
+    }
+    // Required before preferred, unmet before met.
+    const ord = (x) => (x.req === 'required' ? 0 : 2) + (x.met >= 1 ? 1 : 0);
+    items.sort((x, y) => ord(x) - ord(y));
+    const sw = items.reduce((t, x) => t + x.w, 0);
+    const sm = items.reduce((t, x) => t + x.w * x.met, 0);
+    const skillItems = items.filter((x) => x.key === 'has' || x.key === 'gap').length;
+    const thin = !a.snippet && skillItems < FT.minSkillItems;
+    const total = a.snippet || thin || !sw ? null : Math.round((100 * sm) / sw);
+    const hasKeys = items.filter((x) => x.key === 'has').map((x) => x.skill);
+    const missing = items.filter((x) => x.key === 'gap').map((x) => x.label.replace(/^missing /, '').replace(/ \((required|preferred)\)$/, ''));
+    a.coverage = a.snippet ? null : { asked: hasKeys.length + missing.length, has: hasKeys.length, hasKeys, missing };
+    const worth = worthLines(job, a);
+    const pay = worth.find((x) => x.key === 'pay');
+    return {
+      model: 'fit', total, fit: total, met: fx(sm), of: fx(sw), gate: a.fitGate, payMid: pay?.mid ?? null,
+      thin, note: note || (thin ? 'fit unknown: the posting names none of the tools or methods her resume can be checked against' : ''),
+      factors: [...items, ...worth], parts: [],
+    };
   }
 
   function payFactor(mid) {
@@ -543,7 +694,7 @@ export function makeAnalyzer(cfg) {
   // classes), else hire.pay.unknown. jobs: analyzed, kept roles ({ title, a }). `given`: a run's saved medians
   // (re-scoring one role later). Returns { classId: { median, n } }.
   function imputePay(jobs, given = null) {
-    if (model !== 'hire') return null;
+    if (!wide) return null;
     let byClass = given;
     if (!byClass) {
       const lists = {};
@@ -562,7 +713,8 @@ export function makeAnalyzer(cfg) {
         pf.estMid = m.median;
         pf.label = `pay: not listed (estimated $${Math.round(m.median / 1000)}k, the median of ${m.n} kept roles in this title class)`;
       } else pf.label = `pay: not listed (estimated at x${H.pay.unknown}: no pay median for this title class)`;
-      j.a.score = totals(j.a.score.factors, j.a.score.chanceAtMost);
+      // The fit score doesn't use pay; only Grow's niceness reads the estimate.
+      if (model === 'hire') j.a.score = totals(j.a.score.factors, j.a.score.chanceAtMost);
       if (j.score) j.score = j.a.score;
     }
     return byClass;
@@ -614,6 +766,19 @@ export function makeAnalyzer(cfg) {
 
   function tier(a) {
     const t = cfg.tiers;
+    if (model === 'fit') {
+      // OPM-style categories on fit alone. Keys stay apply / strong / check / stretch / more so the screens and
+      // sync keep working; their names on fit runs: Best fit, Good fit, Read the posting first, Reach, More.
+      const s = a.score;
+      // Fit unknown (a snippet, or a posting naming none of the tools or methods her resume can be checked
+      // against): she reads it and judges.
+      if (a.snippet || s.thin || s.total == null) return 'check';
+      const gated = (s.gate || []).length > 0; // a credential she lacks: never Best or Good fit
+      if (!gated && s.total >= FT.best) return 'apply';
+      if (!gated && s.total >= FT.good) return 'strong';
+      if ((gated || s.total < FT.qualified) && (s.payMid ?? 0) >= FT.reachPayMin) return 'stretch';
+      return 'more';
+    }
     if (model === 'hire') {
       const s = a.score;
       // Snippet roles are never "apply" or "strong": their fit is unverified until the full posting is read.
@@ -632,7 +797,7 @@ export function makeAnalyzer(cfg) {
     return 'more';
   }
 
-  return { analyze, tier, titleGroup, skillMatch, loc, candidate, imputePay, model, hire: H };
+  return { analyze, tier, titleGroup, skillMatch, loc, candidate, imputePay, model, hire: H, fit: FT };
 }
 
 // The job score's gap catalog: Grow's skills she doesn't have (one source of gaps; statistics, which her degree

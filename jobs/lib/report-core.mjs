@@ -34,6 +34,14 @@ export function cardData(j) {
 // posting asks vs what she has (shown, never scored), each gap's class and the title family. Points runs: scoreModel only.
 function hireFields(j) {
   const s = j.score || {};
+  // Fit model (Dec 3): the score is the fit (null when it can't be measured); factors hold the fit items
+  // ({ side: 'fit', key, label, req, w, met }) and the pay / place facts ({ side: 'worth' }) Grow reads.
+  if (s.model === 'fit') {
+    return {
+      scoreModel: 'fit', fit: s.total, fitMet: s.met, fitOf: s.of, fitGate: s.gate || [], fitThin: !!s.thin, fitNote: s.note || '', payMid: s.payMid ?? null,
+      factors: s.factors || [], coverage: j.a.coverage || null, gapSev: j.a.gapSev || {}, family: j.a.family || null, gateNote: j.a.gateNote || null,
+    };
+  }
   if (s.model !== 'hire') return { scoreModel: 'points' };
   return {
     scoreModel: 'hire', chance: s.chance, worth: s.worth, chanceAtMost: !!s.chanceAtMost, factors: s.factors || [],

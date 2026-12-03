@@ -33,7 +33,10 @@ export const greenhouse = {
       const locs = [j.location?.name, ...(j.offices || []).map((o) => o.location || o.name)].filter(Boolean);
       const r = (j.pay_input_ranges || []).filter((p) => p.currency_type === 'USD' || !p.currency_type)
         .map((p) => {
-          const hourly = /hour/i.test(`${p.title} ${p.blurb}`);
+          // "Hourly" or "per hour", and an hourly-sized number: DoorDash's blurb says "40 hours/week" over a $124,100
+          // range, which read as $124k an hour (Dec 3). Same limits as parsePayFromText.
+          const max = p.max_cents / 100;
+          const hourly = max < 300 || (/hourly|per hour|an hour|\/\s*(hour|hr)\b/i.test(`${p.title} ${p.blurb}`) && max <= 400);
           return makePay(p.min_cents / 100, p.max_cents / 100, hourly ? 'hour' : 'year', { from: 'api' });
         }).filter(Boolean).sort((a, b) => b.annualMax - a.annualMax)[0];
       const title = j.title?.trim();
