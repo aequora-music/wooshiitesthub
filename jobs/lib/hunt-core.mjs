@@ -89,7 +89,7 @@ export async function huntCore(options) {
     for (const x of options.extraSources || []) {
       step(x.name, x.label);
       const r = await x.run();
-      sourceStats.push({ name: x.name, boards: r.calls ?? 0, jobs: r.jobs.length, failures: r.failures ?? 0, note: r.skipped ? `skipped: ${r.skipped}` : '' });
+      sourceStats.push({ name: x.name, boards: r.calls ?? 0, jobs: r.jobs.length, failures: r.failures ?? 0, note: r.skipped ? `skipped: ${r.skipped}` : (r.note || '') });
       if (!r.skipped && !r.failures) okBoards.add(`${x.name}:${x.name}`); // lets vanished Adzuna/USAJobs roles close
       all.push(...r.jobs);
     }

@@ -1216,6 +1216,13 @@
    "area": "LA"
   },
   {
+   "name": "NBCUniversal",
+   "ats": "smartrecruiters",
+   "slug": "nbcuniversal3",
+   "industry": "entertainment",
+   "area": "LA"
+  },
+  {
    "name": "NC America",
    "ats": "greenhouse",
    "slug": "ncamerica",

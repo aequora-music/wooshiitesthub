@@ -217,6 +217,19 @@ export function validateSearch(c) {
         if (ss.pages != null) num('adzuna.skillSearch.pages', ss.pages, 1, 10);
       }
     }
+    // Workday employer sites (Dec 4, 2026; DECISIONS #26). Optional; employers live in config/workday.json.
+    const wd = c.workday;
+    if (wd != null) {
+      if (!isObj(wd)) err('workday', 'must be a settings block');
+      else {
+        for (const k of ['enabled', 'remote']) if (wd[k] != null && typeof wd[k] !== 'boolean') err(`workday.${k}`, 'must be true or false');
+        if (wd.terms != null) strList('workday.terms', wd.terms, { min: 1, max: 10, label: 'search word' });
+        if (wd.pages != null) num('workday.pages', wd.pages, 1, 5);
+        if (wd.paceMs != null) num('workday.paceMs', wd.paceMs, 1000, 10000);
+        if (wd.maxDetails != null) num('workday.maxDetails', wd.maxDetails, 1, 100);
+        if (wd.cooldownHours != null) num('workday.cooldownHours', wd.cooldownHours, 0, 168);
+      }
+    }
     // The search probe for snippet roles (Dec 4, 2026; lib/adzuna-probe-core.mjs PROBE fills in). Optional.
     const pr = c.adzuna.probe;
     if (pr != null) {

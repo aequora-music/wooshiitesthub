@@ -497,6 +497,9 @@ export function makeAnalyzer(cfg) {
       a.manager = managerRe.test(title);
       // Fit model section holds (Dec 4, 2026; DECISIONS #24), shown as tags; tier() applies them. Not score factors.
       if (model === 'fit' && a.manager) tags.push('people-manager title: not Best or Good fit');
+      // Senior, Sr or Lead (not level III: BRIEF lists Data Analyst III as a target). Alex, Dec 4: out of Best and Good
+      // fit (DECISIONS #25, replacing #9's keep-where-the-score-puts-it); the existing "senior or lead title" tag shows it.
+      a.seniorLead = model === 'fit' && (/\b(senior|sr)\b/i.test(title) || leadRe.test(title));
       if (model === 'fit' && a.family === 'other') tags.push('title outside the analyst family: fit covers only the data asks');
       if (a.manager && a.years != null && a.years > H.herYears + 1) drop.push(`people-manager title asking ${a.years}+ years${fromSearch}`);
       a.degree = parseDegree(text);
@@ -874,9 +877,10 @@ export function makeAnalyzer(cfg) {
       // same rules, unless adzuna.probe.placeInSections is false.
       if ((a.snippet && !s.estimated) || s.thin || s.total == null) return 'check';
       if (s.estimated && cfg.adzuna?.probe?.placeInSections === false) return 'check';
-      // A credential she lacks, or a people-manager title (BRIEF "Seniority": Manager titles are out; DECISIONS #24):
+      // A credential she lacks, a people-manager title (BRIEF "Seniority"; DECISIONS #24) or a Senior / Lead title
+      // (Alex, Dec 4; DECISIONS #25):
       // never Best or Good fit.
-      const gated = (s.gate || []).length > 0 || !!a.manager;
+      const gated = (s.gate || []).length > 0 || !!a.manager || !!a.seniorLead;
       // A title outside the analyst family: the fit sees only the data asks, not the job's own work, so a high fit
       // there is unverified; she reads it (DECISIONS #24).
       if (!gated && a.family === 'other' && s.total >= FT.good) return 'check';

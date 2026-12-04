@@ -1076,5 +1076,18 @@
    "url": "https://www.google.com/search?q=business+intelligence+analyst+jobs+in+Los+Angeles+since+yesterday&ibp=htl;jobs"
   }
  ],
- "clearancePattern": "\\b(secret|top secret|ts/sci|ts-sci|security|dod|government) clearance\\b|\\bclearance (required|level)\\b"
+ "clearancePattern": "\\b(secret|top secret|ts/sci|ts-sci|security|dod|government) clearance\\b|\\bclearance (required|level)\\b",
+ "workday": {
+  "_about": "Workday employer sites (DECISIONS #26). Employers: config/workday.json. Each employer: 1 call for its location filters, then each term inside its LA / OC locations (pages of 20), then up to maxDetails new postings opened (opened ones are cached in data/workday-cache.json); paceMs between two calls to one employer. A 429 from any employer halts Workday for the run and for cooldownHours; a 401, 403 or 5xx stops that employer. remote: also search its Remote locations.",
+  "enabled": true,
+  "terms": [
+   "analyst",
+   "data"
+  ],
+  "pages": 2,
+  "paceMs": 1500,
+  "maxDetails": 10,
+  "remote": false,
+  "cooldownHours": 6
+ }
 }

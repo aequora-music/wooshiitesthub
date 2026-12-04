@@ -143,6 +143,12 @@ export const smartrecruiters = {
   url: (slug) => `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings?limit=100`,
   count: (d) => d?.content?.length ?? 0,
   async enrich(data, co, keepTitle) {
+    // The list comes 100 at a time (offset); read up to 1,000 (NBCUniversal had 539 on Dec 4, 2026).
+    for (let offset = 100; data?.content && offset < Math.min(data.totalFound || 0, 1000); offset += 100) {
+      const r = await getJSON(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(co.slug)}/postings?limit=100&offset=${offset}`);
+      if (!r.data?.content?.length) break;
+      data.content.push(...r.data.content);
+    }
     const list = (data?.content || []).filter((p) => keepTitle(p.name));
     await pool(list, 2, async (p) => {
       const r = await getJSON(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(co.slug)}/postings/${p.id}`);

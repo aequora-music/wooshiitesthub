@@ -23,14 +23,17 @@ function hostGate(limit) {
 
 export function makeGetJSON({ headers: base = {}, perHost = 0, fetchImpl } = {}) {
   const gate = hostGate(perHost);
-  return async function getJSON(url, { headers = {}, timeoutMs = 20000, retries = 2 } = {}) {
+  // `body` (an object) makes it a JSON POST: Workday's job search is a POST (lib/sources/workday.mjs).
+  return async function getJSON(url, { headers = {}, timeoutMs = 20000, retries = 2, body } = {}) {
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
         const out = await gate(url, async () => {
-          const res = await (fetchImpl || fetch)(url, { headers: { ...base, ...headers }, signal: ctrl.signal });
+          const init = body === undefined ? { headers: { ...base, ...headers }, signal: ctrl.signal }
+            : { method: 'POST', headers: { ...base, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal };
+          const res = await (fetchImpl || fetch)(url, init);
           if (res.status === 404) return { status: 404, data: null };
           if (res.status === 429 || res.status >= 500) return { retry: true, status: res.status };
           if (!res.ok) return { status: res.status, data: null };

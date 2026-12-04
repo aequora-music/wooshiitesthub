@@ -292,7 +292,7 @@ async function jobs(stamp) {
     <div id="out"></div>
     <h2>Why roles were left out <small>first reason per role; the full list is in drops.csv</small></h2>
     <div class="card"><div class="chips">${(run.dropCounts || []).map(([k, n]) => `<span class="chip">${esc(k)}: <b>${n}</b></span>`).join('')}</div></div>
-    <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${['adzuna', 'usajobs', 'himalayas'].includes(s.name) ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
+    <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${['adzuna', 'usajobs', 'himalayas', 'workday'].includes(s.name) ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
     ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}${run.himalayasUsed || run.jobs.some((j) => j.source === 'himalayas') ? '<p class="small muted"><a href="https://himalayas.app" target="_blank" rel="noopener">Remote jobs from Himalayas</a></p>' : ''}`;
   $('#f-loc').value = f.loc; $('#f-pay').value = f.pay; $('#f-sort').value = f.sort;
   for (const id of ['q', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`).addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
@@ -546,8 +546,8 @@ function tagHelp(t, s) {
     [/^people-manager title/, "A manager title. Her brief leaves people-manager roles out, so it can't be Best or Good fit; it shows under Reach when the pay is high, else More."],
     [/^title outside the analyst family/, "Not an analyst, BI or data title. The fit counts only the data asks (SQL, Tableau and so on), not the job's own work, so a high fit goes to Read the posting first."],
     [/^estimated pay under/, `Adzuna estimates the pay under ${k}; the employer may pay more.`],
-    [/^stretch: senior or lead title, years unknown/, `A senior or lead title that doesn't say how many years it wants${pen('senior')}.`],
-    [/^stretch: senior or lead title/, `A senior or lead title${pen('senior')}. The years it asks are scored on their own line.`],
+    [/^stretch: senior or lead title, years unknown/, `A senior or lead title that doesn't say how many years it wants${pen('senior')}.${s.scoreModel === 'fit' ? " A Senior, Sr or Lead title can't be Best or Good fit; it shows under Reach when the pay is high, else More." : ''}`],
+    [/^stretch: senior or lead title/, `A senior or lead title${pen('senior')}. The years it asks are scored on their own line.${s.scoreModel === 'fit' ? " A Senior, Sr or Lead title can't be Best or Good fit; it shows under Reach when the pay is high, else More." : ''}`],
     [/^stretch: asks/, `Asks 4–5 years of experience: a reach, still worth a look${pen('yearsFive', ' for 5 years')}.`],
     [/^stretch: PhD preferred/, `Prefers a PhD, not required${pen('phdPreferred')}.`],
     [/^stretch: master/, `Requires a master's degree${pen('mastersRequired')}.`],
