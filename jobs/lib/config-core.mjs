@@ -206,6 +206,17 @@ export function validateSearch(c) {
         if (c.adzuna.fullText.pages != null) num('adzuna.fullText.pages', c.adzuna.fullText.pages, 1, 5);
       }
     }
+    // Skills searches by title word (Dec 4, 2026; DECISIONS #24). Optional.
+    const ss = c.adzuna.skillSearch;
+    if (ss != null) {
+      if (!isObj(ss)) err('adzuna.skillSearch', 'must be a settings block');
+      else {
+        if (ss.enabled != null && typeof ss.enabled !== 'boolean') err('adzuna.skillSearch.enabled', 'must be true or false');
+        strList('adzuna.skillSearch.titles', ss.titles, { max: 20, label: 'title word' });
+        if (typeof ss.skillsAny !== 'string' || !ss.skillsAny.trim()) err('adzuna.skillSearch.skillsAny', 'must be the skill words, separated by spaces');
+        if (ss.pages != null) num('adzuna.skillSearch.pages', ss.pages, 1, 10);
+      }
+    }
     // The search probe for snippet roles (Dec 4, 2026; lib/adzuna-probe-core.mjs PROBE fills in). Optional.
     const pr = c.adzuna.probe;
     if (pr != null) {

@@ -220,7 +220,7 @@
    "model": "hire",
    "family": "adjacent",
    "points": 0,
-   "pattern": "\\b(ops|operations|business|marketing|product|research|program|insights|reporting|strategy|strategic) (analyst|associate|coordinator|specialist)\\b"
+   "pattern": "\\b(ops|operations|business|marketing|product|research|program|insights|reporting|strategy|strategic|forecasting|forecast|planning|demand planning|pricing|revenue|revenue integrity|quality|clinical|healthcare|data|measurement|performance|systems) (analyst|associate|coordinator|specialist)\\b"
   }
  ],
  "juniorPattern": "\\b(junior|jr\\.?|entry[- ]level|associate|analyst i\\b|scientist i\\b| i$|new grad|early career)",
@@ -966,7 +966,8 @@
   ],
   "where": [
    "Los Angeles, California",
-   "San Diego, California"
+   "San Diego, California",
+   "Irvine, California"
   ],
   "distanceKm": 50,
   "pages": 3,
@@ -984,11 +985,28 @@
   "probe": {
    "_about": "Adzuna search probe (Dec 4, 2026; docs/adzuna-probe.md). Adzuna's API gives only the first 500 characters of a posting, but its search filters on the whole posting. For each kept snippet role the probe asks Adzuna's own search (the role's exact title, its place, plus skill words) which of her skills and gap items the posting mentions, and scores an estimated fit from that: each item found counts 1 (required vs preferred can't be seen; a choice), a master's mention 1/2 and no gate (a choice). Search terms only. Calls: perRunCap per run and dailyCap per UTC day (counted in data/adzuna-probe.json); the 500 a day plan is from the adzuna note, not checked against Adzuna's dashboard. A role is probed once and reused. placeInSections false keeps estimated roles in 'Read the posting first'. dropOnYears: drop a role on the years found (off: measured to drop roles the full text keeps). terms: { '<key>': { words, phrases, single } } replaces an item's search words, or false switches it off (keys in lib/adzuna-probe-core.mjs TERMS).",
    "enabled": true,
-   "perRunCap": 250,
-   "dailyCap": 300,
+   "perRunCap": 120,
+   "dailyCap": 150,
    "placeInSections": true,
    "dropOnYears": false,
    "terms": {}
+  },
+  "skillSearch": {
+   "_note": "Skills searches by title word (Dec 4, 2026; DECISIONS #24): each title word (title_only) plus any one of skillsAny anywhere in the posting (what_or). Adzuna filters on the full posting, so these find local roles the exact title phrases miss (Dec 4 count, LA 50 km, 21 days: analyst 167, data 230, analytics 77, specialist 76, associate 67, scientist 47). Each word costs 1 call per place per 50 results, up to pages. Search terms only.",
+   "titles": [
+    "analyst",
+    "data",
+    "analytics",
+    "scientist",
+    "intelligence",
+    "insights",
+    "reporting",
+    "specialist",
+    "associate"
+   ],
+   "skillsAny": "SQL Tableau PowerBI Python",
+   "label": "one of SQL, Tableau, Power BI or Python",
+   "pages": 6
   }
  },
  "usajobs": {

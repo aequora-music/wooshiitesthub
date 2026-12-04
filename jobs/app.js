@@ -338,7 +338,7 @@ function renderList() {
       ['today', 'Apply today', `posted in the last ${todayDays(run)} days, and a Best or Good fit (fit ${FS.good}+, no credential you lack); the number on each card is its fit`],
       ['apply', 'Best fit', `fit ${FS.best}+: you have at least ${FS.best}% of what the posting asks, and no credential you lack`],
       ['strong', 'Good fit', `fit ${FS.good}–${FS.best - 1}, and no credential you lack`],
-      ['check', 'Read the posting first', 'fit unknown: an Adzuna snippet, or a posting naming none of the tools or methods on your resume; paste the full posting to score one'],
+      ['check', 'Read the posting first', 'fit unknown or unverified: an Adzuna snippet, a posting naming none of the tools or methods on your resume, or a title outside the analyst family whose own work the fit cannot see; read the posting and judge'],
       ['stretch', 'Reach', `fit under ${FS.qualified}, or a credential you lack, with pay at ${F.k(FS.reachPayMin)}+`],
       ['more', 'More', 'kept by the filters: a lower fit, or a credential you lack with lower pay']]
     : run.scoreModel === 'hire'
@@ -543,6 +543,8 @@ function tagHelp(t, s) {
     [/^contract$/, `Contract or temporary role (−${s.penalties.contract}). Contract roles need at least $${s.contractMinHourly}/h.`],
     [/^remote, US eligibility/, "Remote, but the posting doesn't say US residents are eligible. Check before applying."],
     [/^snippet only/, 'Adzuna shares only 500 characters; open the posting for the full text.'],
+    [/^people-manager title/, "A manager title. Her brief leaves people-manager roles out, so it can't be Best or Good fit; it shows under Reach when the pay is high, else More."],
+    [/^title outside the analyst family/, "Not an analyst, BI or data title. The fit counts only the data asks (SQL, Tableau and so on), not the job's own work, so a high fit goes to Read the posting first."],
     [/^estimated pay under/, `Adzuna estimates the pay under ${k}; the employer may pay more.`],
     [/^stretch: senior or lead title, years unknown/, `A senior or lead title that doesn't say how many years it wants${pen('senior')}.`],
     [/^stretch: senior or lead title/, `A senior or lead title${pen('senior')}. The years it asks are scored on their own line.`],
