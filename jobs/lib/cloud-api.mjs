@@ -67,7 +67,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
   const headers = () => [...M.runs.values()].map((d) => unpack(d.v)).filter(Boolean)
     .sort((a, b) => String(b.runAt).localeCompare(String(a.runAt)) || String(b.stamp).localeCompare(String(a.stamp)));
   const latestStamp = () => headers().find((r) => !r.dry)?.stamp || null;
-  const runRow = (h) => ({ stamp: h.stamp, runAt: h.runAt, tiers: h.tiers, kept: h.kept ?? Object.values(h.tiers || {}).reduce((t, n) => t + n, 0), summary: h.summary, dry: !!h.dry, app: true, where: h.where || 'desktop' });
+  const runRow = (h) => ({ stamp: h.stamp, runAt: h.runAt, tiers: h.tiers, applyToday: h.applyToday || null, kept: h.kept ?? Object.values(h.tiers || {}).reduce((t, n) => t + n, 0), summary: h.summary, dry: !!h.dry, app: true, where: h.where || 'desktop' });
   async function jobsOf(stamp) {
     if (runJobs.has(stamp)) return runJobs.get(stamp);
     const docs = await db.list(`runs/${docId(stamp)}/jobs`, { cacheFirst: true });
@@ -238,7 +238,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       push({ type: 'progress', stage: 'report', message: 'Saving your list…' });
       await saveRun(out.header, out.jobs, 'web');
       return out.header;
-    })().then((hd) => { h.result = hd; push({ type: 'finished', stamp: hd.stamp, kept: hd.kept, tiers: hd.tiers, summary: hd.summary, secs: hd.secs, scoreModel: hd.scoreModel }); })
+    })().then((hd) => { h.result = hd; push({ type: 'finished', stamp: hd.stamp, kept: hd.kept, tiers: hd.tiers, applyToday: hd.applyToday || null, summary: hd.summary, secs: hd.secs, scoreModel: hd.scoreModel }); })
       .catch((e) => { h.error = String(e?.message || e); push({ type: 'failed', message: h.error }); })
       .finally(() => { h.running = false; });
     return true;

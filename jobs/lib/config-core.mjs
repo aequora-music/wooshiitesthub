@@ -138,6 +138,8 @@ export function validateSearch(c) {
       if (ft.best != null && ft.good != null && ft.good > ft.best) err('fit.good', 'must not be above "best"');
       if (ft.reachPayMin != null) num('fit.reachPayMin', ft.reachPayMin, 0, 10000000);
       if (ft.minSkillItems != null) num('fit.minSkillItems', ft.minSkillItems, 0, 50);
+      if (ft.payStep != null) num('fit.payStep', ft.payStep, 0, 1000000);
+      if (ft.applyTodayDays != null) num('fit.applyTodayDays', ft.applyTodayDays, 0, 60);
       if (ft.weight != null) {
         if (!isObj(ft.weight)) err('fit.weight', 'must be a settings block');
         else for (const k of ['required', 'preferred']) if (ft.weight[k] != null) num(`fit.weight.${k}`, ft.weight[k], 0, 10);

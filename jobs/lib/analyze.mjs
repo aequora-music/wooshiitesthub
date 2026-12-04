@@ -243,7 +243,20 @@ export const FIT = {
   // moves a role between sections and is not in the score. Pay midpoint (posted, or Adzuna's estimate) in steps of
   // this many dollars, highest first; within a step, higher fit first. Roles with no pay at all come after those with pay.
   payStep: 10000,
+  // "Apply today" (Alex, Dec 4: "newer postings are genuinely better"): a Best or Good fit whose posting date is at
+  // most this many days old is listed in its own section above Best fit. Not in the score. 4 days = 96 hours: the
+  // St. Louis Fed found 56% of a posting's applications arrive in its first 96 hours (Nov 2017); TalentWorks (a vendor,
+  // method not public) reports about 8x the interview odds for applying within 96 hours. A choice, from those.
+  applyTodayDays: 4,
 };
+// A Best or Good fit with a real posting date (not "first seen") within `days` of now: the Apply today section.
+// Works on hunt jobs (j.a.ageBasis) and app jobs (j.ageBasis). Browser-safe; the app has its own copy.
+export function isApplyToday(j, nowMs = Date.now(), days = FIT.applyTodayDays) {
+  if (!days || !(j.tier === 'apply' || j.tier === 'strong')) return false;
+  if ((j.ageBasis ?? j.a?.ageBasis) !== 'posted') return false;
+  const t = Date.parse(j.postedAt || '');
+  return Number.isFinite(t) && nowMs - t <= days * 86400000;
+}
 export function fitSettings(cfg) {
   const out = { ...FIT };
   for (const [k, v] of Object.entries(cfg?.fit || {})) {

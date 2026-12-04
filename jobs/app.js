@@ -19,12 +19,16 @@ const STATUS_ICON = { new: '🆕', interested: '💗', applied: '📨', intervie
 const DONE = ['applied', 'interview', 'offer'];
 const TIER_NAME = { apply: 'Apply today', strong: 'Strong', check: 'Read the posting first', stretch: 'Stretch', more: 'More' };
 // Fit runs (Dec 3) name the same section keys by fit alone.
-const FIT_NAME = { apply: 'Best fit', strong: 'Good fit', check: 'Read the posting first', stretch: 'Reach', more: 'More' };
+const FIT_NAME = { today: 'Apply today', apply: 'Best fit', strong: 'Good fit', check: 'Read the posting first', stretch: 'Reach', more: 'More' };
 const tierName = (t, model) => (model === 'fit' ? FIT_NAME : TIER_NAME)[t] || t;
 // The fit model (Dec 3): the score is the share of what the posting asks that she has; null = fit unknown.
 const isFit = (j) => j?.scoreModel === 'fit' && Array.isArray(j.factors);
 // Fit runs list local roles first inside a section (BRIEF.md: LA and San Diego, then OC, then remote).
 const PLACE_ORDER = { la: 0, sd: 0, 'la-remote': 1, oc: 2, 'remote-us': 3, 'remote-unclear': 4 };
+// Apply today (Alex, Dec 4): a Best or Good fit with a real posting date within `days` of now. Not in the score.
+// Same rule as lib/analyze.mjs isApplyToday; counted again here at view time, because a run's roles age after it.
+const isApplyToday = (j, days, nowMs = Date.now()) => !!days && (j.tier === 'apply' || j.tier === 'strong') && j.ageBasis === 'posted'
+  && Number.isFinite(Date.parse(j.postedAt || '')) && nowMs - Date.parse(j.postedAt) <= days * 86400000;
 const isRemote = (j) => String(j.loc).startsWith('remote');
 // Only part of the posting was read (Adzuna's 500-character snippet): fit unverified until she pastes the full text.
 // Runs made before Dec 2 have no `evidence` field; their Adzuna roles carry `snippet`.
@@ -126,15 +130,31 @@ function areaToggle(key, label) {
   const on = S.draft.areas?.[key] !== false;
   return `<label class="toggle ${on ? 'on' : ''}"><input type="checkbox" data-path="areas.${key}" data-kind="bool" ${on ? 'checked' : ''}><span class="sw"></span>${label}</label>`;
 }
-function countsHTML(tiers, kept, model) {
+// Apply today's window in days: the run's fit settings, else Preferences, else 4 (lib/analyze.mjs FIT.applyTodayDays).
+const todayDays = (run) => run?.fit?.applyTodayDays ?? S.saved?.fit?.applyTodayDays ?? run?.applyToday?.days ?? 4;
+// Apply today counted now, from the run's roles (Best and Good fits split out), for fit runs.
+function todayNow(run) {
+  if (run?.scoreModel !== 'fit' || !run.jobs) return null;
+  const d = todayDays(run);
+  return { days: d, apply: run.jobs.filter((j) => j.tier === 'apply' && isApplyToday(j, d)).length, strong: run.jobs.filter((j) => j.tier === 'strong' && isApplyToday(j, d)).length };
+}
+// The list page's pills count the roles as they stand now (pasted or Adzuna-page postings re-score roles after the
+// run), so they match the sections below; the run's own `tiers` are as of the run (home, run history).
+function tiersNow(run) {
+  const n = (t) => run.jobs.filter((j) => j.tier === t).length;
+  return { apply: n('apply'), strong: n('strong'), check: run.tiers?.check != null || run.jobs.some((j) => j.tier === 'check') ? n('check') : undefined, stretch: n('stretch'), more: n('more') };
+}
+function countsHTML(tiers, kept, model, today = null) {
   const pill = (n, l) => `<div class="count-pill"><b>${n ?? 0}</b><span>${l}</span></div>`;
   const N = (t) => tierName(t, model);
-  return `<div class="counts">${pill(tiers?.apply, N('apply'))}${pill(tiers?.strong, N('strong'))}${tiers?.check != null ? pill(tiers.check, N('check')) : ''}${pill(tiers?.stretch, N('stretch'))}${pill(tiers?.more, N('more'))}${pill(kept, 'kept in all')}</div>`;
+  // Fit runs with Apply today: its roles are taken out of Best and Good fit, so the pills still add up to the total.
+  const t = model === 'fit' && today ? { apply: (tiers?.apply ?? 0) - today.apply, strong: (tiers?.strong ?? 0) - today.strong } : tiers;
+  return `<div class="counts">${model === 'fit' && today ? pill(today.apply + today.strong, N('today')) : ''}${pill(t?.apply, N('apply'))}${pill(t?.strong, N('strong'))}${tiers?.check != null ? pill(tiers.check, N('check')) : ''}${pill(tiers?.stretch, N('stretch'))}${pill(tiers?.more, N('more'))}${pill(kept, 'kept in all')}</div>`;
 }
 const summaryHTML = (lines) => `<details class="how"><summary>How we got here (the arithmetic)</summary><ol>${(lines || []).map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
 function lastRunCard(last) {
   if (!last) return `<div class="card last-run empty"><div class="big">🌷</div>No runs yet. Press the big button and your first list appears here.</div>`;
-  return `<div class="card last-run"><h3>🗓️ Last run · ${esc(when(last.runAt))}</h3>${countsHTML(last.tiers, last.kept, last.scoreModel)}${summaryHTML(last.summary)}
+  return `<div class="card last-run"><h3>🗓️ Last run · ${esc(when(last.runAt))}</h3>${countsHTML(last.tiers, last.kept, last.scoreModel, last.applyToday)}${summaryHTML(last.summary)}
     <div class="row" style="margin-top:14px"><a class="btn" href="#/jobs/${enc(last.stamp)}">See my jobs →</a></div></div>`;
 }
 async function home() {
@@ -197,7 +217,7 @@ function attachHunt() {
     if (e.type === 'finished') {
       es.close(); draw(true);
       box.insertAdjacentHTML('beforeend', `<div class="done-box"><div class="sparkles">${['✨', '🌸', '💖', '✨', '🌷', '⭐'].map((s, i) => `<span style="left:${12 + i * 15}%;animation-delay:${i * 0.12}s">${s}</span>`).join('')}</div>
-        <h2>Done! ✨</h2><p class="muted">${e.kept} roles kept in ${e.secs} s.</p>${countsHTML(e.tiers, e.kept, e.scoreModel)}
+        <h2>Done! ✨</h2><p class="muted">${e.kept} roles kept in ${e.secs} s.</p>${countsHTML(e.tiers, e.kept, e.scoreModel, e.applyToday)}
         <a class="btn" href="#/jobs/${enc(e.stamp)}" style="font-size:19px;padding:14px 30px">See my jobs →</a></div>`);
       $('#go') && ($('#go').disabled = false);
       api('/api/state').then((st) => { const lr = $('#lastrun'); if (lr) lr.innerHTML = lastRunCard(st.last); });
@@ -258,7 +278,7 @@ async function jobs(stamp) {
   view.innerHTML = `<h1>My jobs</h1>
     <div class="muted">Run of ${esc(when(run.runAt))}${run.where === 'web' ? ' · in a browser, boards only' : ''}${run.latest ? '' : ' (an earlier run)'} · ${run.jobs.length} roles · <a href="#/runs">other runs</a></div>
     ${run.legacy ? '<div class="note" style="margin-top:12px">This run was made before the app, so the posting text wasn\'t saved. Press Find my jobs for a run with everything.</div>' : ''}
-    <div class="card" style="margin-top:14px">${countsHTML(run.tiers, run.jobs.length, run.scoreModel)}${summaryHTML(run.summary)}</div>
+    <div class="card" style="margin-top:14px">${countsHTML(tiersNow(run), run.jobs.length, run.scoreModel, todayNow(run))}${summaryHTML(run.summary)}</div>
     ${addedLine(S.added)}
     <div class="filters">
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
@@ -315,6 +335,7 @@ function renderList() {
   const FS = run.fit || S.saved?.fit || { best: 90, good: 80, qualified: 70, reachPayMin: 116000 };
   const SECTIONS = run.scoreModel === 'fit'
     ? [['new', 'New since last run', 'first seen in this run'],
+      ['today', 'Apply today', `posted in the last ${todayDays(run)} days, and a Best or Good fit (fit ${FS.good}+, no credential you lack); the number on each card is its fit`],
       ['apply', 'Best fit', `fit ${FS.best}+: you have at least ${FS.best}% of what the posting asks, and no credential you lack`],
       ['strong', 'Good fit', `fit ${FS.good}–${FS.best - 1}, and no credential you lack`],
       ['check', 'Read the posting first', 'fit unknown: an Adzuna snippet, or a posting naming none of the tools or methods on your resume; paste the full posting to score one'],
@@ -330,7 +351,11 @@ function renderList() {
   let html = (gp ? gapSummary(gp, f, run) : '') + (run.firstRun ? '<p class="muted">First run: every role is new, so there is no separate "new" list this time.</p>' : '');
   for (const [key, name, sub] of SECTIONS) {
     if (key === 'new' && run.firstRun) continue;
-    const items = key === 'new' ? list.filter((j) => j.isNew && j.tier !== 'more') : list.filter((j) => j.tier === key);
+    const fresh = (j) => run.scoreModel === 'fit' && isApplyToday(j, todayDays(run));
+    const items = key === 'new' ? list.filter((j) => j.isNew && j.tier !== 'more')
+      : key === 'today' ? list.filter(fresh)
+      : key === 'apply' || key === 'strong' ? list.filter((j) => j.tier === key && !fresh(j))
+      : list.filter((j) => j.tier === key);
     if (key === 'check' && !items.length && run.tiers?.check == null) continue; // runs made before the section existed
     const cards = (arr) => `<div class="cards">${arr.map((j) => cardHTML(j, run, gp?.get(j.id))).join('')}</div>`;
     // Fit runs: local roles first; remote ones fold under them (Alex, Dec 3: the list was saturated by remote
@@ -812,8 +837,10 @@ function fitPrefs(d) {
       ${f('Senior title with no years: counted as asking', 'seniorAssumedYears', 'An assumption, shown on the role.', 1, 20, 1)}
       ${f('Tools or methods needed for a fit', 'minSkillItems', 'Fewer, and the role goes to "Read the posting first".', 0, 10, 1)}
       ${f('"Best fit": lowest fit', 'best')}${f('"Good fit": lowest fit', 'good')}${f('"Qualified": lowest fit', 'qualified', 'Below it, a role can be a Reach.')}
-      ${f('"Reach": pay midpoint at least', 'reachPayMin', '', 0, 1000000, 1000)}</div>
-    <p class="muted small">Within a section, roles near you come first (LA and San Diego, then Orange County, then remote), then fit, then newest.${FT.credentials ? ` Credentials that keep a role out of Best and Good fit when required: a master's, a PhD, a clearance, ${FT.credentials.map(esc).join(', ')}.` : ''}</p>
+      ${f('"Reach": pay midpoint at least', 'reachPayMin', '', 0, 1000000, 1000)}
+      ${f('"Apply today": posted within (days)', 'applyTodayDays', 'Best and Good fits this new get their own section on top. Not in the score. 0 turns it off.', 0, 60, 1)}
+      ${f('Pay order inside a section: steps of ($)', 'payStep', 'Roles within one step are ordered by fit.', 0, 100000, 1000)}</div>
+    <p class="muted small">Within a section, roles near you come first (LA and San Diego, then Orange County, then remote), then higher pay, then fit, then newest.${FT.credentials ? ` Credentials that keep a role out of Best and Good fit when required: a master's, a PhD, a clearance, ${FT.credentials.map(esc).join(', ')}.` : ''}</p>
   </div>`;
 }
 function hirePrefs(d) {

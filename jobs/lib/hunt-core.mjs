@@ -2,7 +2,7 @@
 // fetch boards -> fold duplicates -> seen-before bookkeeping -> filter -> score -> tier -> rank, then the
 // run's arithmetic. Everything outside (stores, tracker, .env keys, reports) comes in and goes out as data.
 import { ATS } from './sources/ats.mjs';
-import { makeAnalyzer, fitOrder } from './analyze.mjs';
+import { makeAnalyzer, fitOrder, isApplyToday } from './analyze.mjs';
 import { observe, trackerIndex } from './store-core.mjs';
 import { foldDuplicates } from './dedupe.mjs';
 import { payText } from './report-core.mjs';
@@ -141,16 +141,20 @@ export async function huntCore(options) {
   const payByClass = an.imputePay(kept);
   for (const j of kept) { j.score = j.a.score; j.tier = an.tier(j.a); }
   step('rank', 'Ranking…');
-  // Fit runs: by place (LA and San Diego first, remote last), then fit, then newest; a section's roles are equals by
-  // fit. Other runs: by score.
+  // Fit runs: by place (LA and San Diego first, remote last), then pay, then fit, then newest; a section's roles are
+  // equals by fit. Other runs: by score.
   kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder, an.fit.payStep) : (a, b) => b.score.total - a.score.total);
-  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass, probe };
+  // Apply today (fit runs): Best and Good fits posted within fit.applyTodayDays, as of the run. The app recounts at view time.
+  const days = an.model === 'fit' ? an.fit.applyTodayDays : 0;
+  const atMs = Date.parse(runAt) || Date.now();
+  const applyToday = days ? { days, apply: kept.filter((j) => j.tier === 'apply' && isApplyToday(j, atMs, days)).length, strong: kept.filter((j) => j.tier === 'strong' && isApplyToday(j, atMs, days)).length } : null;
+  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass, probe, applyToday };
 }
 
 // What a run header keeps about its score: the model ("hire" or "points"; runs before Dec 2 have none, which means
 // points) and, for the hire model, the pay medians by title class that unknown pay was estimated from, so a role
 // re-scored later from a pasted posting uses the same numbers.
-export const runModel = (hunt) => ({ scoreModel: hunt.scoreModel || 'points', ...(hunt.payByClass ? { payByClass: hunt.payByClass } : {}) });
+export const runModel = (hunt) => ({ scoreModel: hunt.scoreModel || 'points', ...(hunt.payByClass ? { payByClass: hunt.payByClass } : {}), ...(hunt.applyToday ? { applyToday: hunt.applyToday } : {}) });
 
 // Hire model: how many kept roles sit in each title family (the wider gate adds the last two).
 function familyLine(kept) {
@@ -205,7 +209,7 @@ export function probeLine(p, kept) {
   return `Adzuna search probe: ${p.now} of ${p.roles} kept snippet roles checked this run (${p.callsRun} calls${perRole}; ${p.today} of ${p.dailyCap} probe calls used today, UTC ${p.day}), ${p.earlier} checked in earlier runs${p.notFound + p.notFoundEarlier ? `, ${p.notFound + p.notFoundEarlier} not found by a search for their own title` : ''}; estimated fit on ${est}${p.dropped ? `; ${p.dropped} dropped by the years found` : ''}${left}.${p.skipped ? ` Not probed: ${p.skipped}.` : ''}${p.stopped ? ` Stopped: ${p.stopped}.` : ''}`;
 }
 
-export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS, scoreModel = 'points', probe = null }, { queue = [], stamp = '' } = {}) {
+export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS, scoreModel = 'points', probe = null, applyToday = null }, { queue = [], stamp = '' } = {}) {
   const count = (arr, f) => arr.filter(f).length;
   const tiers = Object.fromEntries(TIERS.map((t) => [t, count(kept, (j) => j.tier === t)]));
   const dropCounts = Object.entries(dropped.reduce((m, j) => ((m[j.a.drop[0]] = (m[j.a.drop[0]] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
@@ -218,7 +222,7 @@ export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, first
     `Same company and title folded: ${dataish.length} − ${reps.length} = ${dataish.length - reps.length} duplicates, leaving ${reps.length} distinct roles.`,
     `Filters dropped ${dropped.length}${hiddenSkip ? ` and ${hiddenSkip} are marked skip` : ''}; kept ${reps.length} − ${dropped.length}${hiddenSkip ? ` − ${hiddenSkip}` : ''} = ${kept.length}.`,
     scoreModel === 'fit'
-      ? `Kept by section: best fit ${tiers.apply} + good fit ${tiers.strong} + read the posting first ${tiers.check} + reach ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`
+      ? `Kept by section: best fit ${tiers.apply} + good fit ${tiers.strong} + read the posting first ${tiers.check} + reach ${tiers.stretch} + more ${tiers.more} = ${kept.length}.${applyToday ? ` Apply today (posted within ${applyToday.days} days, listed above Best fit): ${applyToday.apply} best + ${applyToday.strong} good = ${applyToday.apply + applyToday.strong}.` : ''}`
       : `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
     snippetLine(kept, tiers, scoreModel),
     probeLine(probe, kept),
