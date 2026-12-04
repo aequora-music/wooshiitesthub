@@ -217,7 +217,9 @@ function chipsFor(j, firstRun) {
     j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
     isEst(j) ? '<span class="chip warn" title="Only a 500-character snippet was read; the fit is estimated from which of your skills and gaps Adzuna\'s search finds in the whole posting">🔎 fit estimated</span>'
       : isSnippet(j) ? '<span class="chip warn" title="Only a 500-character snippet was read: years, tools and gaps are unknown">📖 snippet only</span>' : '',
-    j.textFrom === 'pasted' && !j.manual ? '<span class="chip ok" title="Scored from the full posting you pasted">📋 full posting pasted</span>' : '',
+    j.textFrom === 'pasted' && !j.manual ? (j.pastedFrom === 'adzuna-page'
+      ? '<span class="chip ok" title="Scored from the full posting on Adzuna\'s own page">📄 full posting from Adzuna</span>'
+      : '<span class="chip ok" title="Scored from the full posting you pasted">📋 full posting pasted</span>') : '',
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
     ...j.gaps.map((s) => `<span class="chip gap" title="asked for; not on your resume">gap: ${esc(s)}</span>`),
@@ -398,7 +400,8 @@ function pasteCard(j) {
       ${pasteForm('Score it')}</div>`;
   }
   if (j.textFrom === 'pasted') {
-    return `<div class="note" style="margin:10px 0">📋 Scored from the full posting you pasted${j.pastedAt ? ` (${esc(when(j.pastedAt))})` : ''}.
+    const src = j.pastedFrom === 'adzuna-page' ? "📄 Scored from the full posting on Adzuna's own page" : '📋 Scored from the full posting you pasted';
+    return `<div class="note" style="margin:10px 0">${src}${j.pastedAt ? ` (${esc(when(j.pastedAt))})` : ''}.
       <details class="paste-again"><summary>Paste it again</summary>${pasteForm('Score it again')}</details></div>`;
   }
   return '';

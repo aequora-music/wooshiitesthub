@@ -114,7 +114,9 @@ export function withPastedText(jobs, store, cfg, { runAt, payByClass = null } = 
     const snippet = j.evidence ? j.evidence === 'snippet' : !!j.snippet;
     if (!snippet && j.textFrom !== 'pasted') return j;
     const e = byId[j.id] || byKey.get(j.key || jobKey(j));
-    if (!e?.text || (j.textFrom === 'pasted' && j.text === e.text)) return j;
-    return { ...rescoreWithText(j, e.text, cfg, { now: at, payByClass }), pastedAt: e.pastedAt };
+    if (!e?.text) return j;
+    // pastedFrom: 'desktop' / 'web' (she pasted it) or 'adzuna-page' (Claude read Adzuna's own posting page, Alex's yes Dec 4).
+    if (j.textFrom === 'pasted' && j.text === e.text) return e.from && !j.pastedFrom ? { ...j, pastedFrom: e.from } : j;
+    return { ...rescoreWithText(j, e.text, cfg, { now: at, payByClass }), pastedAt: e.pastedAt, pastedFrom: e.from || null };
   });
 }
