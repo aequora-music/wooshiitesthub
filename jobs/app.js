@@ -29,6 +29,9 @@ const isRemote = (j) => String(j.loc).startsWith('remote');
 // Only part of the posting was read (Adzuna's 500-character snippet): fit unverified until she pastes the full text.
 // Runs made before Dec 2 have no `evidence` field; their Adzuna roles carry `snippet`.
 const isSnippet = (j) => (j.evidence ? j.evidence === 'snippet' : !!j.snippet);
+// A snippet role whose fit was estimated from Adzuna's search (Dec 4): which of her skills and gaps the whole posting
+// mentions, asked through Adzuna's own search. Marked "est." everywhere; a pasted posting gives the exact fit.
+const isEst = (j) => isFit(j) && !!j.fitEstimated && j.textFrom !== 'pasted';
 // Scoring v2 (Dec 2): a role scored by the hire model carries Chance, Worth and its factor lines; older runs carry points.
 const isHire = (j) => j?.scoreModel === 'hire' && Array.isArray(j.factors);
 const xf = (x) => `×${Number(x).toFixed(2)}`;
@@ -168,6 +171,7 @@ const STEP_LABEL = {
   boards: (e) => `Reading ${e.total ?? ''} job boards${e.via === 'desktop' ? " on Alex's PC" : ''}`, adzuna: () => 'Asking Adzuna', usajobs: (e, h) => (h.usajobs ? 'Asking USAJobs' : 'USAJobs (no key yet, skipped)'),
   fold: () => 'Folding duplicates', filter: () => 'Filtering', rank: () => 'Ranking', prep: () => 'Getting prep ready', report: () => 'Writing your list',
   tracker: () => 'Updating your tracker', growth: () => 'Looking for new employers',
+  probe: (e) => `Checking ${e.total ?? ''} Adzuna roles against your skills (Adzuna's search)`,
 };
 function attachHunt() {
   const box = $('#progress');
@@ -177,7 +181,7 @@ function attachHunt() {
   const draw = (fin) => {
     box.innerHTML = `<ul class="steps">${h.steps.map((s, i) => {
       const done = fin || i < h.steps.length - 1;
-      const bar = s.stage === 'boards' && s.total ? `<div class="bar"><i style="width:${Math.round((100 * s.done) / s.total)}%"></i></div>` : '';
+      const bar = (s.stage === 'boards' || s.stage === 'probe') && s.total ? `<div class="bar"><i style="width:${Math.round((100 * s.done) / s.total)}%"></i></div>` : '';
       return `<li class="${done ? 'done' : 'now'}"><span class="ic">${done ? '✓' : '•'}</span><div style="flex:1">${esc(STEP_LABEL[s.stage]?.(s, h.start) || s.message)}${done ? '' : '…'}${bar}</div>${s.total ? `<span class="count">${s.done} / ${s.total}</span>` : ''}</li>`;
     }).join('')}</ul>`;
   };
@@ -211,7 +215,8 @@ function chipsFor(j, firstRun) {
     j.status !== 'new' ? `<span class="chip status">${STATUS_ICON[j.status] || ''} ${esc(j.status)}</span>` : '',
     j.manual ? `<span class="chip lav">➕ added by you${j.from ? ` · ${esc(j.from)}` : ''}</span>` : '',
     j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
-    isSnippet(j) ? '<span class="chip warn" title="Only a 500-character snippet was read: years, tools and gaps are unknown">📖 snippet only</span>' : '',
+    isEst(j) ? '<span class="chip warn" title="Only a 500-character snippet was read; the fit is estimated from which of your skills and gaps Adzuna\'s search finds in the whole posting">🔎 fit estimated</span>'
+      : isSnippet(j) ? '<span class="chip warn" title="Only a 500-character snippet was read: years, tools and gaps are unknown">📖 snippet only</span>' : '',
     j.textFrom === 'pasted' && !j.manual ? '<span class="chip ok" title="Scored from the full posting you pasted">📋 full posting pasted</span>' : '',
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
@@ -224,9 +229,9 @@ function metaFor(j) {
     <span>💰 ${j.pay ? `<b>${esc(j.pay)}</b>` : 'pay not listed'}</span><span>🕒 ${esc(j.ageBasis)} ${esc(j.ageText)} ago</span>${j.years != null ? `<span>🎓 asks ${j.years}+ yrs</span>` : ''}`;
 }
 // The score bubble; a role she added without posting text isn't scored.
-const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : isFit(j) ? `<div class="bubble" title="${esc(j.fit == null ? j.fitNote || 'fit unknown' : `fit = ${j.fitMet} of ${j.fitOf} weighted asks = ${j.fit}%`)}">${j.fit ?? '?'}<small>${j.fit == null ? 'fit unknown' : 'fit'}</small></div>` : `<div class="bubble"${isHire(j) ? ` title="Chance ${isSnippet(j) ? 'at most ' : ''}${j.chance} × Worth ${j.worth} / 100"` : ''}>${j.score}<small>${isSnippet(j) ? 'unverified' : 'score'}</small></div>`);
+const bubble = (j) => (j.manual && !j.scored ? '<div class="bubble">—<small>no text</small></div>' : isFit(j) ? `<div class="bubble${isEst(j) ? ' est' : ''}" title="${esc(j.fit == null ? j.fitNote || 'fit unknown' : `${isEst(j) ? "estimated from Adzuna's search: " : ''}fit = ${j.fitMet} of ${j.fitOf} weighted asks = ${j.fit}%`)}">${j.fit ?? '?'}<small>${j.fit == null ? 'fit unknown' : isEst(j) ? 'est. fit' : 'fit'}</small></div>` : `<div class="bubble"${isHire(j) ? ` title="Chance ${isSnippet(j) ? 'at most ' : ''}${j.chance} × Worth ${j.worth} / 100"` : ''}>${j.score}<small>${isSnippet(j) ? 'unverified' : 'score'}</small></div>`);
 // On the role page: the two parts of the score.
-const cwChip = (j) => (isFit(j) && !(j.manual && !j.scored) ? `<span class="chip" title="Fit = the share of what the posting asks that she has">🧩 Fit ${j.fit == null ? 'unknown' : `${j.fit}% · ${j.fitMet} of ${j.fitOf} asks`}</span>${(j.fitGate || []).length ? `<span class="chip warn" title="A minimum qualification she doesn't have keeps a role out of Best and Good fit">needs ${esc(j.fitGate.join(', '))}</span>` : ''}` : isHire(j) &&!(j.manual && !j.scored) ? `<span class="chip" title="Score = Chance × Worth / 100">🎯 Chance ${isSnippet(j) ? '≤ ' : ''}${j.chance} · 💎 Worth ${j.worth}</span>` : '');
+const cwChip = (j) => (isFit(j) && !(j.manual && !j.scored) ? `<span class="chip" title="Fit = the share of what the posting asks that she has${isEst(j) ? "; estimated from Adzuna's search" : ''}">🧩 Fit ${j.fit == null ? 'unknown' : `${isEst(j) ? 'est. ' : ''}${j.fit}% · ${j.fitMet} of ${j.fitOf} asks`}</span>${(j.fitGate || []).length ? `<span class="chip warn" title="A minimum qualification she doesn't have keeps a role out of Best and Good fit">needs ${esc(j.fitGate.join(', '))}</span>` : ''}` : isHire(j) &&!(j.manual && !j.scored) ? `<span class="chip" title="Score = Chance × Worth / 100">🎯 Chance ${isSnippet(j) ? '≤ ' : ''}${j.chance} · 💎 Worth ${j.worth}</span>` : '');
 // "Added by you: 5 (LinkedIn 3, referral 2)" and the button that adds one.
 function addedLine(a) {
   const c = a?.counts;
@@ -377,6 +382,13 @@ function pasteForm(label) {
 }
 function pasteCard(j) {
   if (j.manual) return '';
+  if (isEst(j)) {
+    return `<div class="card paste-card" id="paste"><h3>🔎 Fit estimated from Adzuna's search</h3>
+      <p class="small" style="margin-top:0">Adzuna shares only the first 500 characters of this posting, so the ${j.fit ?? '?'} is an estimate: Adzuna's own search was asked which of your skills and gaps the whole posting mentions. It can't tell required from preferred, or see ${esc((j.fitProbe?.notProbed || []).map((x) => x.name).join(', ') || 'Excel')}.</p>
+      <ol class="small"><li><a href="${esc(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a> and copy all of its text (Ctrl+A, then Ctrl+C, works on most pages).</li>
+      <li>Paste it below and press <b>Score it</b> for the exact fit. Years, tools, gaps, Prep, Tailor and Grow then use the full posting.</li></ol>
+      ${pasteForm('Score it')}</div>`;
+  }
   if (isSnippet(j)) {
     const un = j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps'];
     return `<div class="card paste-card" id="paste"><h3>📖 Only a snippet was read</h3>
@@ -579,18 +591,23 @@ function fitScoreCard(j, s) {
   const metText = (f) => (f.met >= 1 ? '✓ has it' : f.met > 0 ? `${Math.round(f.met * 100)}%` : '✗ no');
   const help = (f) => f.key === 'years' ? (f.assumed ? 'The title says senior, lead or manager but the posting states no years; counted as the years in Preferences → Scoring. An assumption, not something the posting says.' : 'Your years over the years asked, at most 1.')
     : f.key === 'yearsPreferred' ? 'Preferred, so it counts half.' : f.key === 'degree' ? (f.met >= 1 ? 'Your B.A. in Data Science (UC Berkeley, 2022).' : "A degree level you don't have.") : f.key === 'clearance' ? "A security clearance you don't have."
+    : f.est && f.key === 'gap' ? "Adzuna's search found it in the posting, and it isn't on your resume. Required or preferred is unknown, so it counts 1."
+    : f.est && f.skill ? "Adzuna's search found it in the posting, and it's on your resume. Required or preferred is unknown, so it counts 1."
     : f.key === 'gap' ? (f.req === 'required' ? 'In the requirements, not on your resume.' : 'Preferred or a plus, not on your resume: counts half.') : f.skill ? (f.req === 'required' ? 'In the requirements, and on your resume.' : 'Preferred, and on your resume: counts half.') : '';
-  const rows = items.map((f) => `<tr><td><b>${esc(f.label)}</b> <span class="muted small">(${f.req}, weight ${f.w})</span><div class="why">${esc(help(f))}</div></td><td class="pts ${f.met < 1 ? 'minus' : 'plus'}">${metText(f)}</td></tr>`).join('');
+  const rows = items.map((f) => `<tr><td><b>${esc(f.label)}</b> <span class="muted small">(${f.req === 'unknown' ? 'required or preferred unknown' : f.req}, weight ${f.w})</span><div class="why">${esc(help(f))}</div></td><td class="pts ${f.met < 1 ? 'minus' : 'plus'}">${metText(f)}</td></tr>`).join('');
   const arith = items.length ? `(${items.map((f) => (f.met === 1 ? f.w : `${f.w} × ${f.met}`)).join(' + ')}) ÷ (${items.map((f) => f.w).join(' + ')}) = ${j.fitMet} ÷ ${j.fitOf}` : '';
-  const head = j.fit == null ? `<p><b>Fit unknown.</b> ${esc(j.fitNote || '')}</p>` : `<p><b>Fit = what you have ÷ what the posting asks = ${j.fitMet} ÷ ${j.fitOf} = ${j.fit}%</b> (rounded).</p>`;
+  const P = j.fitProbe || {};
+  const estLine = isEst(j) ? `<p class="note small">🔎 <b>Estimated from Adzuna's search:</b> the posting mentions ${esc((P.found || []).join(', ') || 'none of the items checked')} anywhere in the text; required vs preferred unknown; ${esc((P.notProbed || []).map((x) => x.name).join(', ') || 'Excel')} can't be checked. Paste the full posting for the exact fit.${P.years != null ? ` Years: the largest "N years" in the posting is ${P.years}.` : ''}</p>` : '';
+  const head = (j.fit == null ? `<p><b>Fit unknown.</b> ${esc(j.fitNote || '')}</p>` : `<p><b>${isEst(j) ? 'Estimated fit' : 'Fit'} = what you have ÷ what the posting asks = ${j.fitMet} ÷ ${j.fitOf} = ${j.fit}%</b> (rounded).</p>`) + estLine;
   const others = (j.matched || []).filter((m) => !items.some((f) => f.skill === m));
-  return `<div class="card"><h3>💡 How ${j.fit ?? '?'} comes about</h3>${head}
+  const extra = isEst(j) ? `${(P.partly || []).length ? `<p class="muted small">Searched only in part: ${P.partly.map((x) => `${esc(x.name)} (${esc(x.why)})`).join('; ')}.</p>` : ''}${(P.notProbed || []).length ? `<p class="muted small">Not searched: ${P.notProbed.map((x) => `${esc(x.name)} (${esc(x.why)})`).join('; ')}.</p>` : ''}${(P.notFound || []).length ? `<p class="muted small">Searched and not in the posting: ${esc(P.notFound.join(', '))}.</p>` : ''}${P.calls ? `<p class="muted small">${P.calls} Adzuna searches${P.at ? `, ${esc(when(P.at))}` : ''}. Every found item counts 1 and a master's mention ½ (choices, not measurements); measured on full postings, the estimate runs about 4 points under the exact fit on average.</p>` : ''}` : '';
+  return `<div class="card"><h3>💡 How ${j.fit ?? '?'} comes about${isEst(j) ? ' (estimated)' : ''}</h3>${head}
     <p class="muted small">Every requirement the posting states is one line: required lines count ${W.required}, preferred ones ${W.preferred}. Nothing about how fresh it is, how many people apply, who posted it, the pay or the place is in the score: those are filters and facts.</p>
     ${items.length ? `<table class="parts">${rows}<tr class="total"><td>${arith}</td><td class="pts">${j.fit ?? '?'}</td></tr></table>` : ''}
     ${others.length ? `<p class="muted small">Also named in the posting but not counted (soft skills, or mentioned outside the requirements): ${others.map(esc).join(', ')}.</p>` : ''}
     ${(j.fitGate || []).length ? `<p class="small">⚠️ Needs ${esc(j.fitGate.join(', '))}: a minimum qualification you don't have, so it can't be Best or Good fit.</p>` : ''}
     ${j.gateNote ? `<p class="muted small">Why it's here: ${esc(j.gateNote)}.</p>` : ''}
-    <p class="muted small">Section: <b>${tierName(j.tier, 'fit')}</b> (${fitTierWhy(j, FT)}).</p></div>`;
+    ${extra}<p class="muted small">Section: <b>${tierName(j.tier, 'fit')}</b> (${fitTierWhy(j, FT)}${isEst(j) ? ', on the estimate' : ''}).</p></div>`;
 }
 function fitTierWhy(j, FT) {
   const best = FT.best ?? 90, good = FT.good ?? 80, q = FT.qualified ?? 70, pay = FT.reachPayMin ?? 116000;
@@ -598,7 +615,7 @@ function fitTierWhy(j, FT) {
   return {
     apply: `fit ${best}+ and no credential you lack`,
     strong: `fit ${good}–${best - 1} and no credential you lack`,
-    check: 'fit unknown until you read the full posting',
+    check: isEst(j) ? (j.fit == null ? "Adzuna's search found none of the tools or methods on your resume" : 'estimated fits stay here when Preferences say so (adzuna.probe.placeInSections off)') : 'fit unknown until you read the full posting',
     stretch: `${gated ? 'a credential you lack' : `fit under ${q}`}, with pay at ${F.k(pay)}+`,
     more: gated ? `a credential you lack, and pay under ${F.k(pay)}` : (j.fit ?? 0) >= q ? `fit ${q}–${good - 1}` : `fit under ${q} with pay under ${F.k(pay)}`,
   }[j.tier];
@@ -628,12 +645,12 @@ function whyTab(r) {
 }
 // The skills and tags cards, the same for both models.
 function whyCards(j, s) {
-  const sevName = { R: 'required', P: 'preferred', A: 'next to a tool you have' };
+  const sevName = { R: 'required', P: 'preferred', A: 'next to a tool you have', S: "found by Adzuna's search" };
   return `<div class="card"><h3>🧰 Skills</h3>
       <p><b>On your resume and in the posting:</b></p><div class="chips">${j.matched.map((x) => `<span class="chip ok">${esc(x)}</span>`).join('') || '<span class="muted">none named</span>'}</div>
       ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
       <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}${j.gapSev?.[x] && sevName[j.gapSev[x]] ? ` <small>(${sevName[j.gapSev[x]]})</small>` : ''}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
-      ${isSnippet(j) ? `<p><b>Not checked</b> (only a snippet was read):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
+      ${isSnippet(j) ? `<p><b>Not checked</b> (${isEst(j) ? "Adzuna's search can't tell" : 'only a snippet was read'}):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
     <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(x))}</span><span>${esc(isHire(j) || isFit(j) ? tagHelp(x, s).replace(/ \([−+][0-9][^)]*\)/g, '') : tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
 }
 

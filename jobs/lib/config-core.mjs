@@ -204,6 +204,37 @@ export function validateSearch(c) {
         if (c.adzuna.fullText.pages != null) num('adzuna.fullText.pages', c.adzuna.fullText.pages, 1, 5);
       }
     }
+    // The search probe for snippet roles (Dec 4, 2026; lib/adzuna-probe-core.mjs PROBE fills in). Optional.
+    const pr = c.adzuna.probe;
+    if (pr != null) {
+      if (!isObj(pr)) err('adzuna.probe', 'must be a settings block');
+      else {
+        for (const k of ['enabled', 'placeInSections', 'dropOnYears']) if (pr[k] != null && typeof pr[k] !== 'boolean') err(`adzuna.probe.${k}`, 'must be true or false');
+        if (pr.perRunCap != null) num('adzuna.probe.perRunCap', pr.perRunCap, 0, 2000);
+        if (pr.dailyCap != null) num('adzuna.probe.dailyCap', pr.dailyCap, 0, 5000);
+        if (pr.roleReserve != null) num('adzuna.probe.roleReserve', pr.roleReserve, 1, 200);
+        if (pr.distanceKm != null) num('adzuna.probe.distanceKm', pr.distanceKm, 1, 200);
+        if (pr.maxDaysOld != null) num('adzuna.probe.maxDaysOld', pr.maxDaysOld, 1, 60);
+        if (pr.maxDaysOldCap != null) num('adzuna.probe.maxDaysOldCap', pr.maxDaysOldCap, 1, 60);
+        if (pr.basePages != null) num('adzuna.probe.basePages', pr.basePages, 1, 5);
+        if (pr.years != null && (!Array.isArray(pr.years) || pr.years.some((n) => !Number.isInteger(n) || n < 1 || n > 20))) err('adzuna.probe.years', 'must be a list of whole numbers from 1 to 20');
+        if (pr.weight != null) {
+          if (!isObj(pr.weight)) err('adzuna.probe.weight', 'must be a settings block');
+          else for (const k of ['found', 'masters']) if (pr.weight[k] != null) num(`adzuna.probe.weight.${k}`, pr.weight[k], 0, 10);
+        }
+        if (pr.terms != null) {
+          if (!isObj(pr.terms)) err('adzuna.probe.terms', 'must be a settings block');
+          else for (const [k, t] of Object.entries(pr.terms)) {
+            if (t === false) continue;
+            if (!isObj(t)) { err(`adzuna.probe.terms.${k}`, 'must be { words, phrases } or false'); continue; }
+            if (t.words != null) strList(`adzuna.probe.terms.${k}.words`, t.words, { max: 20, re: /^[^s]{1,40}$/, label: 'search word (one word, no spaces)' });
+            if (t.phrases != null && (!Array.isArray(t.phrases) || t.phrases.some((x) => !(typeof x === 'string' || (Array.isArray(x) && typeof x[0] === 'string'))))) err(`adzuna.probe.terms.${k}.phrases`, 'must be a list of phrases, or [phrase, screen word] pairs');
+            if (t.single != null && (typeof t.single !== 'string' || !t.single.trim())) err(`adzuna.probe.terms.${k}.single`, 'must be a phrase');
+          }
+        }
+        if ((pr.perRunCap ?? 250) > (pr.dailyCap ?? 300)) warnings.push({ path: 'adzuna.probe.perRunCap', message: 'is above the daily cap, so the daily cap decides' });
+      }
+    }
   }
   if (!isObj(c.usajobs)) err('usajobs', 'is missing');
   else {

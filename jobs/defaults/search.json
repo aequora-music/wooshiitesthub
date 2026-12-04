@@ -978,6 +978,15 @@
    ],
    "pages": 3,
    "_note": "Hire model only: full-text searches (every word anywhere in the posting) that find non-analyst titles using her skills. Search terms only. Each term costs 1 call per place per 50 results."
+  },
+  "probe": {
+   "_about": "Adzuna search probe (Dec 4, 2026; docs/adzuna-probe.md). Adzuna's API gives only the first 500 characters of a posting, but its search filters on the whole posting. For each kept snippet role the probe asks Adzuna's own search (the role's exact title, its place, plus skill words) which of her skills and gap items the posting mentions, and scores an estimated fit from that: each item found counts 1 (required vs preferred can't be seen; a choice), a master's mention 1/2 and no gate (a choice). Search terms only. Calls: perRunCap per run and dailyCap per UTC day (counted in data/adzuna-probe.json); the 500 a day plan is from the adzuna note, not checked against Adzuna's dashboard. A role is probed once and reused. placeInSections false keeps estimated roles in 'Read the posting first'. dropOnYears: drop a role on the years found (off: measured to drop roles the full text keeps). terms: { '<key>': { words, phrases, single } } replaces an item's search words, or false switches it off (keys in lib/adzuna-probe-core.mjs TERMS).",
+   "enabled": true,
+   "perRunCap": 250,
+   "dailyCap": 300,
+   "placeInSections": true,
+   "dropOnYears": false,
+   "terms": {}
   }
  },
  "usajobs": {

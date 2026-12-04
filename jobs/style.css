@@ -153,6 +153,8 @@ details.how ol, details.how ul { margin: 8px 0 0; padding-left: 22px; color: var
 .t-apply .bubble { background: var(--okbg); color: var(--ok); }
 .t-strong .bubble { background: var(--pink-soft); color: var(--pink-ink); }
 .t-stretch .bubble { background: var(--lavbg); color: var(--lav); }
+/* A fit estimated from Adzuna's search (Dec 4): dashed ring, so it reads as an estimate next to exact fits. */
+.bubble.est { outline: 2px dashed currentColor; outline-offset: -4px; }
 .t-check .bubble { background: var(--warnbg); color: var(--warn); }
 .paste-card { margin: 12px 0; border-color: var(--warn); }
 .paste-card ol { margin: 6px 0 10px; padding-left: 20px; }

@@ -121,6 +121,13 @@
    "area": "LA"
   },
   {
+   "name": "AXS",
+   "ats": "greenhouse",
+   "slug": "axs",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Bandai Namco",
    "ats": "greenhouse",
    "slug": "bandainamco",

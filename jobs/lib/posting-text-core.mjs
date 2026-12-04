@@ -93,7 +93,9 @@ export function rescoreWithText(appRole, text, cfgIn, { now = new Date(), scoreM
   j.firstThisRun = appRole.firstThisRun;
   j.prepHref = appRole.prep;
   j.prepPath = appRole.prepPath;
-  return { ...appRole, ...appJob(j), textFrom: 'pasted', pastedAt: j.pastedAt, leftOut };
+  // A fit estimated from Adzuna's search (fitEstimated, fitFrom, fitProbe) gives way to the pasted posting's exact fit.
+  const { fitEstimated, fitFrom, fitProbe, ...base } = appRole;
+  return { ...base, ...appJob(j), textFrom: 'pasted', pastedAt: j.pastedAt, leftOut };
 }
 
 // The app's view of a saved run (both doors): a snippet role whose posting she pasted after the run, or a role

@@ -22,6 +22,8 @@ export const TIERS = ['apply', 'strong', 'check', 'stretch', 'more'];
 //   store: { version, jobs, runs } seen-before memory (mutated); trackerRows: tracker rows (for statuses)
 //   pasted: { byId } full postings she pasted for snippet roles (lib/posting-text-core.mjs), swapped in before scoring
 //   prefetched: { all, sourceStats, okBoards } postings fetched earlier (the before/after check scores one fetch twice)
+//   probe: async (snippetRoles, { an }) => stats. The Adzuna search probe (desktop, fit runs; lib/adzuna-probe.mjs):
+//     attaches j.probe to kept Adzuna snippet roles, which are then scored again with an estimated fit.
 //   onProgress(event), say(line), log(line)
 export async function huntCore(options) {
   const { cfg, companies, sources, now, getJSON, store, trackerRows = [] } = options;
@@ -123,6 +125,18 @@ export async function huntCore(options) {
     j.isNew = j.firstThisRun && !DONE_STATUSES.includes(j.status);
     kept.push(j);
   }
+  // The Adzuna search probe: which of her skills and gaps each kept snippet role's whole posting mentions, asked
+  // through Adzuna's own search; the role is scored again with an estimated fit. Pasted text wins (no snippet then).
+  let probe = null;
+  if (options.probe && an.model === 'fit') {
+    const snips = kept.filter((j) => j.a.snippet && j.source === 'adzuna');
+    probe = await options.probe(snips, { an, now });
+    for (const j of snips) {
+      if (!j.probe) continue;
+      j.a = an.analyze(j, now.getTime());
+      if (j.a.drop.length) { kept.splice(kept.indexOf(j), 1); dropped.push(j); if (probe) probe.dropped = (probe.dropped || 0) + 1; }
+    }
+  }
   // Hire model: unknown pay takes the median of the kept roles in the same title class; then the sections.
   const payByClass = an.imputePay(kept);
   for (const j of kept) { j.score = j.a.score; j.tier = an.tier(j.a); }
@@ -130,7 +144,7 @@ export async function huntCore(options) {
   // Fit runs: by place (LA and San Diego first, remote last), then fit, then newest; a section's roles are equals by
   // fit. Other runs: by score.
   kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder) : (a, b) => b.score.total - a.score.total);
-  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass };
+  return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass, probe };
 }
 
 // What a run header keeps about its score: the model ("hire" or "points"; runs before Dec 2 have none, which means
@@ -148,10 +162,10 @@ function familyLine(kept) {
 // Fit model: what the score is, and the fit bands of the roles it could measure.
 function fitLine(kept) {
   const n = (f) => kept.filter(f).length;
-  const scored = kept.filter((j) => j.score?.total != null);
+  const scored = kept.filter((j) => j.score?.total != null && !j.score?.estimated);
   const b = (lo, hi) => scored.filter((j) => j.score.total >= lo && j.score.total < hi).length;
-  const thin = n((j) => j.score?.thin);
-  return `Score: fit = the share of what the posting asks that she has (each required item 1, each preferred item ½; years count as her 3 over the years asked). Fit measured on ${scored.length}: 90+ ${b(90, 101)}, 80–89 ${b(80, 90)}, 70–79 ${b(70, 80)}, under 70 ${b(0, 70)}. Not measured: snippets ${n((j) => j.a?.snippet)}${thin ? ` + postings naming none of her checkable tools ${thin}` : ''}.`;
+  const thin = n((j) => j.score?.thin && !j.score?.estimated);
+  return `Score: fit = the share of what the posting asks that she has (each required item 1, each preferred item ½; years count as her 3 over the years asked). Fit measured on ${scored.length}: 90+ ${b(90, 101)}, 80–89 ${b(80, 90)}, 70–79 ${b(70, 80)}, under 70 ${b(0, 70)}. Not measured: snippets ${n((j) => j.a?.snippet)} (${n((j) => j.score?.estimated && j.score.total != null)} of them estimated from Adzuna's search)${thin ? ` + postings naming none of her checkable tools ${n((j) => j.score?.thin && !j.score?.estimated)}` : ''}.`;
 }
 // Where the kept roles are, per section (fit runs list local roles first inside each section).
 function placeLine(kept, tiers) {
@@ -163,9 +177,14 @@ function placeLine(kept, tiers) {
 // How many kept roles rest on a snippet, and where they went.
 function snippetLine(kept, tiers, scoreModel) {
   if (scoreModel === 'fit') {
-    const snip = kept.filter((j) => j.a?.snippet).length;
+    const snips = kept.filter((j) => j.a?.snippet);
+    const est = snips.filter((j) => j.score?.estimated);
     const pasted = kept.filter((j) => j.a?.textFrom === 'pasted').length;
-    return snip || pasted ? `Snippet only (Adzuna shares 500 characters, so her fit can't be measured): ${snip}, all in "read the posting first".${pasted ? ` Scored from a pasted full posting: ${pasted}.` : ''}` : '';
+    if (!snips.length && !pasted) return '';
+    const names = { apply: 'best fit', strong: 'good fit', check: 'read the posting first', stretch: 'reach', more: 'more' };
+    const by = TIERS.map((t) => `${names[t]} ${est.filter((j) => j.tier === t).length}`).join(' + ');
+    const rest = snips.length - est.length;
+    return `Snippet only (Adzuna shares 500 characters): ${snips.length} = fit estimated from Adzuna's search ${est.length} + fit unknown ${rest} (all in "read the posting first").${est.length ? ` Estimated, by section: ${by} = ${est.length} (${est.filter((j) => j.score.total == null).length} named none of her checkable tools).` : ''}${pasted ? ` Scored from a pasted full posting: ${pasted}.` : ''}`;
   }
   const snip = kept.filter((j) => j.a?.snippet);
   const pasted = kept.filter((j) => j.a?.textFrom === 'pasted').length;
@@ -176,7 +195,17 @@ function snippetLine(kept, tiers, scoreModel) {
 
 // The run's arithmetic, in the words the report and the app show.
 // queue: prep entries queued for Claude this run; stamp: the run's name.
-export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS, scoreModel = 'points' }, { queue = [], stamp = '' } = {}) {
+// The Adzuna search probe's line: what it checked this run, what earlier runs checked, and what is left.
+export function probeLine(p, kept) {
+  if (!p || !p.roles) return '';
+  const est = kept.filter((j) => j.score?.estimated && j.score.total != null).length;
+  const mean = p.meanCalls ? Math.round(p.meanCalls * 10) / 10 : null;
+  const perRole = p.now ? `, ${Math.round((p.callsRun / p.now) * 10) / 10} a role` : '';
+  const left = p.left ? `; ${p.left} left for the next runs${mean ? ` (about ${p.left} × ${mean} = ${Math.round(p.left * mean)} calls at the measured mean)` : ''}` : '';
+  return `Adzuna search probe: ${p.now} of ${p.roles} kept snippet roles checked this run (${p.callsRun} calls${perRole}; ${p.today} of ${p.dailyCap} probe calls used today, UTC ${p.day}), ${p.earlier} checked in earlier runs${p.notFound + p.notFoundEarlier ? `, ${p.notFound + p.notFoundEarlier} not found by a search for their own title` : ''}; estimated fit on ${est}${p.dropped ? `; ${p.dropped} dropped by the years found` : ''}${left}.${p.skipped ? ` Not probed: ${p.skipped}.` : ''}${p.stopped ? ` Stopped: ${p.stopped}.` : ''}`;
+}
+
+export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, ats = ATS, scoreModel = 'points', probe = null }, { queue = [], stamp = '' } = {}) {
   const count = (arr, f) => arr.filter(f).length;
   const tiers = Object.fromEntries(TIERS.map((t) => [t, count(kept, (j) => j.tier === t)]));
   const dropCounts = Object.entries(dropped.reduce((m, j) => ((m[j.a.drop[0]] = (m[j.a.drop[0]] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
@@ -192,6 +221,7 @@ export function summarize({ all, dataish, reps, kept, dropped, hiddenSkip, first
       ? `Kept by section: best fit ${tiers.apply} + good fit ${tiers.strong} + read the posting first ${tiers.check} + reach ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`
       : `Kept by tier: apply today ${tiers.apply} + strong ${tiers.strong} + read the posting first ${tiers.check} + stretch ${tiers.stretch} + more ${tiers.more} = ${kept.length}.`,
     snippetLine(kept, tiers, scoreModel),
+    probeLine(probe, kept),
     scoreModel === 'hire' ? familyLine(kept) : scoreModel === 'fit' ? fitLine(kept) : '',
     scoreModel === 'fit' ? placeLine(kept, tiers) : '',
     `Location of kept roles: LA ${count(kept, (j) => j.a.loc === 'la' || j.a.loc === 'la-remote')}, San Diego ${count(kept, (j) => j.a.loc === 'sd')}, Orange County ${count(kept, (j) => j.a.loc === 'oc')}, remote ${count(kept, (j) => String(j.a.loc).startsWith('remote'))}. Pay listed on ${count(kept, (j) => j.pay)} of ${kept.length}.`,

@@ -36,9 +36,11 @@ function hireFields(j) {
   const s = j.score || {};
   // Fit model (Dec 3): the score is the fit (null when it can't be measured); factors hold the fit items
   // ({ side: 'fit', key, label, req, w, met }) and the pay / place facts ({ side: 'worth' }) Grow reads.
+  // fitEstimated (Dec 4): a snippet role's fit estimated from Adzuna's search; fitProbe says what the search found.
   if (s.model === 'fit') {
     return {
       scoreModel: 'fit', fit: s.total, fitMet: s.met, fitOf: s.of, fitGate: s.gate || [], fitThin: !!s.thin, fitNote: s.note || '', payMid: s.payMid ?? null,
+      ...(s.estimated ? { fitEstimated: true, fitFrom: s.from || 'adzuna-search', fitProbe: s.probe || null } : {}),
       factors: s.factors || [], coverage: j.a.coverage || null, gapSev: j.a.gapSev || {}, family: j.a.family || null, gateNote: j.a.gateNote || null,
     };
   }

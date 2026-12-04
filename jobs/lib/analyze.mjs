@@ -411,14 +411,22 @@ export function makeAnalyzer(cfg) {
     a.reach = [];
     const reach = (tag, label, key) => { tags.push(tag); a.reach.push({ label, points: pen(key) }); };
     const yrs = parseYears(text);
+    // The Adzuna search probe (lib/adzuna-probe-core.mjs): for a snippet role, which of her skills and gap items the
+    // whole posting mentions, and the largest "N years" in it. Pasted text wins: a pasted role is no snippet.
+    const est = model === 'fit' && a.snippet && job.probe?.status === 'done' && cfg.adzuna?.probe?.enabled !== false ? job.probe : null;
+    // The years found count in the fit; they drop a role only with adzuna.probe.dropOnYears (off: "the largest N
+    // years anywhere" can't tell "5-7 years" or "for over 10 years" from an ask; docs/adzuna-probe.md).
+    const probeYears = est?.years != null && (yrs.min == null || est.years > yrs.min) ? est.years : null;
+    if (probeYears != null && cfg.adzuna?.probe?.dropOnYears === true) { yrs.min = probeYears; a.yearsFrom = 'adzuna-search'; }
+    const fromSearch = a.yearsFrom ? " (from Adzuna's search)" : '';
     a.years = yrs.min;
     a.yearsPreferred = yrs.preferred;
     a.senior = senior.test(title);
-    if (yrs.min != null && yrs.min >= Y.dropFrom) drop.push(`asks ${yrs.min}+ years`);
+    if (yrs.min != null && yrs.min >= Y.dropFrom) drop.push(`asks ${yrs.min}+ years${fromSearch}`);
     else {
       if (a.senior) {
         if (yrs.min == null && cfg.seniorUnknownYears === 'drop' && !a.snippet) drop.push('senior or lead title, years not stated');
-        else if (yrs.min != null && yrs.min > Y.seniorMax) drop.push(`senior or lead title asking ${yrs.min}+ years`);
+        else if (yrs.min != null && yrs.min > Y.seniorMax) drop.push(`senior or lead title asking ${yrs.min}+ years${fromSearch}`);
         else reach(yrs.min == null ? 'stretch: senior or lead title, years unknown' : 'stretch: senior or lead title', 'senior or lead title', 'senior');
       }
       if (yrs.min != null && yrs.min >= Y.stretchFrom) {
@@ -468,7 +476,7 @@ export function makeAnalyzer(cfg) {
       }
       if (a.noCoreTool && a.family === 'data') tags.push('no SQL, BI tool or Python named');
       a.manager = managerRe.test(title);
-      if (a.manager && a.years != null && a.years > H.herYears + 1) drop.push(`people-manager title asking ${a.years}+ years`);
+      if (a.manager && a.years != null && a.years > H.herYears + 1) drop.push(`people-manager title asking ${a.years}+ years${fromSearch}`);
       a.degree = parseDegree(text);
     }
     if (clearance && clearance.test(both)) reach('stretch: security clearance required', 'security clearance required', 'clearance');
@@ -484,10 +492,11 @@ export function makeAnalyzer(cfg) {
     if (pay?.predicted) tags.push('pay is Adzuna estimate');
     if (!pay && (a.loc === 'la' || a.loc === 'la-remote' || a.loc === 'sd' || a.loc === 'oc')) tags.push('no pay range listed');
 
+    if (probeYears != null && !a.yearsFrom) { a.years = probeYears; a.yearsFrom = 'adzuna-search'; }
     a.reachPoints = a.reach.reduce((t, r) => t + r.points, 0);
     // A snippet (Adzuna's first 500 characters, mostly "About us") can't show the requirements, so the
     // score rests on title, pay, place and freshness. Say which fit checks couldn't run.
-    a.unchecked = a.snippet ? uncheckedOnSnippet(a) : [];
+    a.unchecked = a.snippet ? (est ? uncheckedOnEstimate(est) : uncheckedOnSnippet(a)) : [];
     if (model === 'hire') {
       a.stretch = false;
       a.score = hireScore(job, a, req);
@@ -495,7 +504,7 @@ export function makeAnalyzer(cfg) {
     }
     if (model === 'fit') {
       a.stretch = false;
-      a.score = fitScore(job, a, req);
+      a.score = est ? estimatedFit(job, a, est) : fitScore(job, a, req);
       return a;
     }
     a.stretch = a.reach.length > 0 && a.reachPoints >= (cfg.tiers.stretchReachMin ?? REACH_STRETCH_MIN);
@@ -511,6 +520,10 @@ export function makeAnalyzer(cfg) {
     if (!a.phd && !a.masters) out.push('degree asked');
     if (model === 'points' && a.group?.needsBI) out.push('SQL plus a BI tool');
     return out;
+  }
+  // What Adzuna's search can't tell about a probed snippet role.
+  function uncheckedOnEstimate(p) {
+    return ['which asks are required and which preferred', 'tools listed as alternatives ("Tableau or Looker")', ...(p.notProbed || []).map((x) => x.name)];
   }
 
   // ---------- hire model: Chance x Worth ----------
@@ -678,6 +691,70 @@ export function makeAnalyzer(cfg) {
     };
   }
 
+  // ---------- estimated fit: an Adzuna snippet role probed through Adzuna's search (docs/adzuna-probe.md) ----------
+  // Same arithmetic as fitScore, from what the search found anywhere in the posting: each of her skills found is met,
+  // each gap found unmet, every item weight adzuna.probe.weight.found (1: required vs preferred can't be seen through
+  // search, a choice). A master's mention counts weight.masters (½: often "or" or preferred, a choice) and is no gate;
+  // a PhD, clearance, CPA, PMP or Six Sigma found gates as on full text. Years: the largest "N years" found.
+  const PW = { found: 1, masters: 0.5, ...(cfg.adzuna?.probe?.weight || {}) }; // defaults: lib/adzuna-probe-core.mjs PROBE.weight
+  function estimatedFit(job, a, probe) {
+    const items = [];
+    const add = (key, label, w, met, extra = {}) => items.push({ side: 'fit', key, label, req: 'unknown', w, met: fx(met), est: true, ...extra });
+    const title = job.title || '';
+    a.gapSev = {};
+    a.fitGate = [];
+    const found = probe.found || [];
+    const hers = [];
+    for (const f of found.filter((x) => x.side === 'has')) {
+      const key = FT.mergeInto[f.key] || f.key;
+      if (!FT.notItems.includes(key) && !hers.includes(key)) hers.push(key);
+    }
+    for (const key of hers) {
+      const adj = metNodes.find((n) => n.key === key)?.adjacent;
+      add('has', `${key}${adj ? ' (her Data Science degree covers it)' : ''}`, PW.found, 1, { skill: key });
+      if (adj) { if (!a.skills.adjacent.includes(key)) a.skills.adjacent.push(key); } else if (!a.skills.matched.includes(key)) a.skills.matched.push(key);
+    }
+    for (const f of found.filter((x) => x.side === 'gap')) {
+      const n = gapById.get(f.key);
+      const name = n ? n.cfgKey || n.name : f.name;
+      a.gapSev[name] = 'S'; // S: found by search, required or preferred unknown
+      add('gap', `missing ${name}`, PW.found, 0, { gap: f.key, sev: 'S', tree: !!n?.tree });
+      if (FT.credentials.includes(n?.cfgKey || name)) a.fitGate.push(name);
+    }
+    a.skills.gaps = Object.keys(a.gapSev);
+    const yrs = (n) => `${n}+ year${n === 1 ? '' : 's'}`;
+    const src = a.yearsFrom ? ' (from Adzuna\'s search: the largest "N years" in the posting)' : '';
+    if (a.years != null) {
+      add('years', a.years <= FT.herYears ? `asks ${yrs(a.years)}${src}: she has ${FT.herYears}` : `asks ${yrs(a.years)}${src}: she has ${FT.herYears} (${FT.herYears} of ${a.years})`, PW.found, Math.min(1, FT.herYears / a.years));
+    } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title)) {
+      add('years', `${a.manager ? 'manager' : 'senior or lead'} title, no "N years" found: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${FT.herYears})`, PW.found, Math.min(1, FT.herYears / FT.seniorAssumedYears), { assumed: true });
+    }
+    const has = (side) => found.some((x) => x.side === side);
+    if (has('bachelor')) add('degree', "mentions a bachelor's degree: she has a B.A. in Data Science", PW.found, 1);
+    if (has('masters')) add('degree', "mentions a master's degree (often \"or\" or preferred, so it counts ½ and is no gate): she has a B.A.", PW.masters, 0);
+    if (has('phd')) { add('degree', 'mentions a PhD: she has a B.A.', PW.found, 0); a.fitGate.push('PhD'); }
+    if (has('clearance')) { add('clearance', 'mentions a security clearance: she has none', PW.found, 0); a.fitGate.push('security clearance'); }
+    const ord = (x) => (x.met >= 1 ? 1 : 0);
+    items.sort((x, y) => ord(x) - ord(y));
+    const sw = items.reduce((t, x) => t + x.w, 0);
+    const sm = items.reduce((t, x) => t + x.w * x.met, 0);
+    const skillItems = items.filter((x) => x.key === 'has' || x.key === 'gap').length;
+    const thin = skillItems < FT.minSkillItems;
+    const total = thin || !sw ? null : Math.round((100 * sm) / sw);
+    const hasKeys = items.filter((x) => x.key === 'has').map((x) => x.skill);
+    const missing = items.filter((x) => x.key === 'gap').map((x) => x.label.replace(/^missing /, ''));
+    a.coverage = { asked: hasKeys.length + missing.length, has: hasKeys.length, hasKeys, missing };
+    const worth = worthLines(job, a);
+    const pay = worth.find((x) => x.key === 'pay');
+    return {
+      model: 'fit', total, fit: total, met: fx(sm), of: fx(sw), gate: a.fitGate, payMid: pay?.mid ?? null,
+      thin, note: thin ? "fit unknown: Adzuna's search found none of the tools or methods her resume can be checked against in the posting" : '',
+      estimated: true, from: 'adzuna-search',
+      probe: { found: found.map((x) => x.name), notFound: probe.notFound || [], notProbed: probe.notProbed || [], partly: probe.partly || [], years: probe.years ?? null, yearsChecked: probe.yearsChecked || [], calls: probe.calls ?? null, at: probe.at || null },
+      factors: [...items, ...worth], parts: [],
+    };
+  }
+
   function payFactor(mid) {
     const { zero, full, min } = H.pay;
     return Math.max(min, Math.min(1, (mid - zero) / (full - zero)));
@@ -771,8 +848,10 @@ export function makeAnalyzer(cfg) {
       // sync keep working; their names on fit runs: Best fit, Good fit, Read the posting first, Reach, More.
       const s = a.score;
       // Fit unknown (a snippet, or a posting naming none of the tools or methods her resume can be checked
-      // against): she reads it and judges.
-      if (a.snippet || s.thin || s.total == null) return 'check';
+      // against): she reads it and judges. A snippet role with a fit estimated from Adzuna's search is placed by the
+      // same rules, unless adzuna.probe.placeInSections is false.
+      if ((a.snippet && !s.estimated) || s.thin || s.total == null) return 'check';
+      if (s.estimated && cfg.adzuna?.probe?.placeInSections === false) return 'check';
       const gated = (s.gate || []).length > 0; // a credential she lacks: never Best or Good fit
       if (!gated && s.total >= FT.best) return 'apply';
       if (!gated && s.total >= FT.good) return 'strong';
