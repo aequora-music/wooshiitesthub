@@ -237,8 +237,12 @@ export const FIT = {
   // Level numbers after the job word count as a senior title ("Analytics Engineer 5", "Data Analyst IV").
   levelPattern: '\\b(analyst|engineer|scientist|developer|specialist)\\s+(iv|v|vi|[4-9])\\b',
   // Within a section the roles are equals by fit (OPM: categories are not ranked inside), so they are listed by her
-  // place order (BRIEF.md: LA and San Diego first, Orange County next, remote last), then fit, then newest.
+  // place order (BRIEF.md: LA and San Diego first, Orange County next, remote last), then pay, then fit, then newest.
   placeOrder: { la: 0, sd: 0, 'la-remote': 1, oc: 2, 'remote-us': 3, 'remote-unclear': 4 },
+  // Pay orders roles inside a section (Alex, Dec 4: "a higher paying position should be pushed up somewhat"); it never
+  // moves a role between sections and is not in the score. Pay midpoint (posted, or Adzuna's estimate) in steps of
+  // this many dollars, highest first; within a step, higher fit first. Roles with no pay at all come after those with pay.
+  payStep: 10000,
 };
 export function fitSettings(cfg) {
   const out = { ...FIT };
@@ -248,12 +252,14 @@ export function fitSettings(cfg) {
   }
   return out;
 }
-// Listing order inside a section on fit runs: place, then fit, then newest. Browser-safe; the app has its own copy.
-export function fitOrder(placeOrder = FIT.placeOrder) {
+// Listing order inside a section on fit runs: place, then pay step, then fit, then newest. Browser-safe; the app has its own copy.
+export function fitOrder(placeOrder = FIT.placeOrder, payStep = FIT.payStep) {
   const p = (j) => placeOrder[j.loc ?? j.a?.loc] ?? 9;
   const s = (j) => (typeof j.score === 'number' ? j.score : j.score?.total ?? -1);
   const age = (j) => j.age ?? j.a?.ageHours ?? 0;
-  return (a, b) => p(a) - p(b) || s(b) - s(a) || age(a) - age(b);
+  // App jobs carry payMid; hunt jobs carry it on the score.
+  const pay = (j) => { const m = j.payMid ?? j.score?.payMid ?? null; return m == null || !payStep ? -1 : Math.floor(m / payStep); };
+  return (a, b) => p(a) - p(b) || pay(b) - pay(a) || s(b) - s(a) || age(a) - age(b);
 }
 
 // "fit" unless the settings ask for the Dec 2 hire model or the old points model.

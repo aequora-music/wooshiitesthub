@@ -143,7 +143,7 @@ export async function huntCore(options) {
   step('rank', 'Ranking…');
   // Fit runs: by place (LA and San Diego first, remote last), then fit, then newest; a section's roles are equals by
   // fit. Other runs: by score.
-  kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder) : (a, b) => b.score.total - a.score.total);
+  kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder, an.fit.payStep) : (a, b) => b.score.total - a.score.total);
   return { all, dataish, reps, kept, dropped, hiddenSkip, firstRun, sourceStats, okBoards, started, runAt, ats, scoreModel: an.model, payByClass, probe };
 }
 

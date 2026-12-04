@@ -299,9 +299,12 @@ function renderList() {
     return true;
   });
   const fitDesc = (a, b) => (b.score ?? -1) - (a.score ?? -1) || a.age - b.age; // fit unknown (null) last
+  // Pay inside a section (Alex, Dec 4): pay midpoint (posted or Adzuna's estimate) in $10k steps, highest first; no pay last.
+  const payStep = run.fit?.payStep ?? S.saved?.fit?.payStep ?? 10000;
+  const payBand = (j) => (j.payMid == null || !payStep ? -1 : Math.floor(j.payMid / payStep));
   const by = {
-    // Fit runs: inside a section the roles are equals by fit category, so her place order comes first.
-    score: run.scoreModel === 'fit' ? (a, b) => (PLACE_ORDER[a.loc] ?? 9) - (PLACE_ORDER[b.loc] ?? 9) || fitDesc(a, b) : (a, b) => b.score - a.score,
+    // Fit runs: inside a section the roles are equals by fit category, so her place order comes first, then pay.
+    score: run.scoreModel === 'fit' ? (a, b) => (PLACE_ORDER[a.loc] ?? 9) - (PLACE_ORDER[b.loc] ?? 9) || payBand(b) - payBand(a) || fitDesc(a, b) : (a, b) => b.score - a.score,
     fit: fitDesc, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax,
     // Old points runs have no Chance or Worth: they fall back to the score.
     chance: (a, b) => (b.chance ?? -1) - (a.chance ?? -1) || b.score - a.score, worth: (a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score,
