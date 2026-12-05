@@ -92,10 +92,24 @@
    "area": "LA"
   },
   {
+   "name": "Antares",
+   "ats": "ashby",
+   "slug": "antares",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Anthropic",
    "ats": "greenhouse",
    "slug": "anthropic",
    "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Apex Companies",
+   "ats": "greenhouse",
+   "slug": "apexcompanies",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -126,6 +140,13 @@
    "slug": "axs",
    "industry": "other",
    "area": "LA"
+  },
+  {
+   "name": "Aya Healthcare",
+   "ats": "greenhouse",
+   "slug": "ayahealthcare",
+   "industry": "other",
+   "area": "SD"
   },
   {
    "name": "Bandai Namco",
@@ -293,10 +314,31 @@
    "area": "LA"
   },
   {
+   "name": "Castelion Corporation",
+   "ats": "greenhouse",
+   "slug": "castelioncorporation",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
+   "name": "Centerfield",
+   "ats": "ashby",
+   "slug": "centerfield",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Cerebras",
    "ats": "ashby",
    "slug": "cerebras",
    "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "CHAOS Industries",
+   "ats": "greenhouse",
+   "slug": "chaosindustries",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -425,6 +467,13 @@
    "ats": "ashby",
    "slug": "deel",
    "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Directive",
+   "ats": "ashby",
+   "slug": "directive",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -562,6 +611,13 @@
    "area": "SD"
   },
   {
+   "name": "Esri",
+   "ats": "greenhouse",
+   "slug": "esri",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Even",
    "ats": "ashby",
    "slug": "even",
@@ -654,6 +710,13 @@
    "area": "LA"
   },
   {
+   "name": "First Resonance",
+   "ats": "ashby",
+   "slug": "first-resonance",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Flexport",
    "ats": "greenhouse",
    "slug": "flexport",
@@ -717,6 +780,13 @@
    "area": "LA"
   },
   {
+   "name": "Gibson Dunn",
+   "ats": "greenhouse",
+   "slug": "gibsondunn",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Glossier",
    "ats": "greenhouse",
    "slug": "glossier",
@@ -735,6 +805,13 @@
    "ats": "lever",
    "slug": "goodamerican",
    "industry": "fashion",
+   "area": "LA"
+  },
+  {
+   "name": "goodr",
+   "ats": "greenhouse",
+   "slug": "goodr",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -791,6 +868,13 @@
    "ats": "greenhouse",
    "slug": "gusto",
    "industry": "tech",
+   "area": "LA"
+  },
+  {
+   "name": "Harbinger Motors",
+   "ats": "greenhouse",
+   "slug": "harbingermotors",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -1469,6 +1553,13 @@
    "area": "LA"
   },
   {
+   "name": "Puffco",
+   "ats": "greenhouse",
+   "slug": "puffco",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "QuinStreet",
    "ats": "greenhouse",
    "slug": "quinstreet",
@@ -1480,6 +1571,13 @@
    "ats": "lever",
    "slug": "qvest.us",
    "industry": "consulting",
+   "area": "LA"
+  },
+  {
+   "name": "Radiant Industries",
+   "ats": "ashby",
+   "slug": "radiant-industries",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -1585,6 +1683,13 @@
    "ats": "greenhouse",
    "slug": "rpa",
    "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Ruggable",
+   "ats": "greenhouse",
+   "slug": "ruggable",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -1915,6 +2020,13 @@
    "area": "remote"
   },
   {
+   "name": "Tillster",
+   "ats": "ashby",
+   "slug": "tillster",
+   "industry": "other",
+   "area": "SD"
+  },
+  {
    "name": "Tilt",
    "ats": "ashby",
    "slug": "tilthq",
@@ -2029,6 +2141,13 @@
    "area": "LA"
   },
   {
+   "name": "Urban Golf Performance",
+   "ats": "greenhouse",
+   "slug": "urbangolfperformance",
+   "industry": "other",
+   "area": "LA"
+  },
+  {
    "name": "Ursa Major",
    "ats": "greenhouse",
    "slug": "ursamajor",
@@ -2065,10 +2184,24 @@
    "area": "LA"
   },
   {
+   "name": "Veracyte",
+   "ats": "greenhouse",
+   "slug": "veracyte",
+   "industry": "other",
+   "area": "SD"
+  },
+  {
    "name": "Vevo",
    "ats": "lever",
    "slug": "vevo",
    "industry": "adtech",
+   "area": "LA"
+  },
+  {
+   "name": "Via Logic",
+   "ats": "greenhouse",
+   "slug": "vialogic",
+   "industry": "other",
    "area": "LA"
   },
   {
@@ -2139,6 +2272,13 @@
    "ats": "lever",
    "slug": "wpromote",
    "industry": "agency",
+   "area": "LA"
+  },
+  {
+   "name": "Yerba Madre",
+   "ats": "greenhouse",
+   "slug": "yerbamadre",
+   "industry": "other",
    "area": "LA"
   },
   {
