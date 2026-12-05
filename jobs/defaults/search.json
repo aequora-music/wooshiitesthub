@@ -1078,7 +1078,7 @@
  ],
  "clearancePattern": "\\b(secret|top secret|ts/sci|ts-sci|security|dod|government) clearance\\b|\\bclearance (required|level)\\b",
  "workday": {
-  "_about": "Workday employer sites (DECISIONS #26). Employers: config/workday.json. Each employer: 1 call for its location filters, then each term inside its LA / OC locations (pages of 20), then up to maxDetails new postings opened (opened ones are cached in data/workday-cache.json); paceMs between two calls to one employer. A 429 from any employer halts Workday for the run and for cooldownHours; a 401, 403 or 5xx stops that employer. remote: also search its Remote locations.",
+  "_about": "Workday employer sites (DECISIONS #26). Employers: config/workday.json. Each employer: 1 call for its location filters, then each term inside its LA / OC locations (pages of 20), then up to maxDetails new postings opened (opened ones are cached in data/workday-cache.json); paceMs between two calls to one employer. A 429 pauses that employer's Workday server (wd1, wd5…) for the run and for cooldownHours, and employers on other servers go on; a 401, 403 or 5xx stops that employer. remote: also search its Remote locations.",
   "enabled": true,
   "terms": [
    "analyst",
