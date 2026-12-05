@@ -320,8 +320,8 @@
    "pattern": "\\b(commission[- ]only|100% commission|1099 contractor)\\b"
   },
   {
-   "reason": "screen-recording gig (AI training data)",
-   "pattern": "\\bget paid to record\\b|\\brecord (yourself|themselves) (doing|working)\\b"
+   "reason": "AI training-data gig",
+   "pattern": "\\bget paid to (record|submit|share)\\b|\\brecord (yourself|themselves|your screen) (doing|working)\\b|\\bsubmit (about |roughly )?(an|one|1) hour of (your )?(real |actual )?work\\b|\\bhour of (the |your )?(real|actual) work (you|they)\\b|\\byour (work|recordings?|submissions?) (will|may) be used to train\\b|\\bai[- ]trainer\\b|\\bai tutor\\b|\\b(rate|rank|compare)( and compare)? (multiple )?(ai|model)(-generated)? (responses|outputs)\\b|\\breview ai-generated\\b|\\b(provides?|providing) ai training data\\b|\\bdata annotation (tasks|projects)\\b"
   },
   {
    "reason": "data-entry job",
@@ -642,7 +642,7 @@
  "preferredIndustries": [],
  "pastTies": [],
  "staffingAgencies": "\\b(robert half|protiviti staffing|teksystems|tek systems|insight global|randstad|kforce|apex systems|apex group|cybercoders|jobot|motion recruitment|aerotek|adecco|manpower|manpowergroup|tek ninjas|cella|kelly|kelly services|hays|aston carter|beacon hill|vaco|creative circle|collabera|mindlance|diverse lynx|infosys bpm|tata consultancy|cognizant|wipro|tech mahindra|hcl|ltimindtree|akkodis|modis|spherion|express employment|volt|yoh|judge group|addison group|signature consultants|harvey nash|nigel frank|jefferson frank|the planet group|russell tobin|syntricate|mastech|igate|hire ?quest|lhh|korn ferry|michael page|page group|talentburst|stellar consulting|net2source|pyramid consulting|ust global|artech|tekfortune|amerit|bayside solutions|ascendion|eliassen|optomi|harnham|recruit|staffing|talent solutions)\\b",
- "gigPlatforms": "\\b(workada|outlier|dataannotation|data annotation tech|alignerr|mercor|turing|remotasks|scale ai|appen|telus international|toloka|clickworker|invisible technologies|micro1|surge ai|handshake ai|synergisticit|revature|skillstorm|fdm group)\\b",
+ "gigPlatforms": "\\b(workada|sme careers|mindrift|prolific|oneforma|rex\\.zone|crossing hurdles|abaka|outlier|dataannotation|data annotation tech|alignerr|mercor|turing|remotasks|scale ai|appen|telus international|toloka|clickworker|invisible technologies|micro1|surge ai|handshake ai|synergisticit|revature|skillstorm|fdm group)\\b",
  "phdRolePattern": "scien|quant",
  "skills": [
   {
