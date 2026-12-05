@@ -1,5 +1,5 @@
 // Filter and score. Every drop keeps its reasons; every point keeps its source.
-import { makeLocator, californiaBar } from './location.mjs';
+import { makeLocator, californiaBar, abroadOnly } from './location.mjs';
 
 // Does the posting require a security clearance the applicant already holds? She holds none (her resume lists none),
 // so such a role is out (Alex, Dec 5, 2026: "Yes, add filters"; DECISIONS #28). Returns the clause, or null.
@@ -539,6 +539,9 @@ export function makeAnalyzer(cfg) {
     if (a.caBar) drop.push('bars California residents');
     a.activeClearance = activeClearance(text);
     if (a.activeClearance) drop.push('requires an active security clearance');
+    // The posting itself places the job abroad ("Location: Remote In India"), whatever the feed said (DECISIONS #29).
+    a.abroad = abroadOnly(text);
+    if (a.abroad) drop.push('job located outside the US');
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
     if (a.staffing) tags.push('staffing agency');

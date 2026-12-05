@@ -318,6 +318,14 @@
   {
    "reason": "commission-only pay",
    "pattern": "\\b(commission[- ]only|100% commission|1099 contractor)\\b"
+  },
+  {
+   "reason": "screen-recording gig (AI training data)",
+   "pattern": "\\bget paid to record\\b|\\brecord (yourself|themselves) (doing|working)\\b"
+  },
+  {
+   "reason": "data-entry job",
+   "pattern": "\\b(position|job title|title|role)\\s*:\\s*data entry\\b|\\bstrong typing (ability|skills?)\\b|\\btyping speed\\b|\\b\\d{2,3}\\s*(wpm|words per minute)\\b"
   }
  ],
  "ghostPatterns": "\\b(talent pool|talent community|pipeline (role|requisition|posting)|future opportunit\\w*|evergreen (role|posting|requisition)|general application|not (a|an) (active|current) (opening|position))\\b",
@@ -634,7 +642,7 @@
  "preferredIndustries": [],
  "pastTies": [],
  "staffingAgencies": "\\b(robert half|protiviti staffing|teksystems|tek systems|insight global|randstad|kforce|apex systems|apex group|cybercoders|jobot|motion recruitment|aerotek|adecco|manpower|manpowergroup|tek ninjas|cella|kelly|kelly services|hays|aston carter|beacon hill|vaco|creative circle|collabera|mindlance|diverse lynx|infosys bpm|tata consultancy|cognizant|wipro|tech mahindra|hcl|ltimindtree|akkodis|modis|spherion|express employment|volt|yoh|judge group|addison group|signature consultants|harvey nash|nigel frank|jefferson frank|the planet group|russell tobin|syntricate|mastech|igate|hire ?quest|lhh|korn ferry|michael page|page group|talentburst|stellar consulting|net2source|pyramid consulting|ust global|artech|tekfortune|amerit|bayside solutions|ascendion|eliassen|optomi|harnham|recruit|staffing|talent solutions)\\b",
- "gigPlatforms": "\\b(outlier|dataannotation|data annotation tech|alignerr|mercor|turing|remotasks|scale ai|appen|telus international|toloka|clickworker|invisible technologies|micro1|surge ai|handshake ai|synergisticit|revature|skillstorm|fdm group)\\b",
+ "gigPlatforms": "\\b(workada|outlier|dataannotation|data annotation tech|alignerr|mercor|turing|remotasks|scale ai|appen|telus international|toloka|clickworker|invisible technologies|micro1|surge ai|handshake ai|synergisticit|revature|skillstorm|fdm group)\\b",
  "phdRolePattern": "scien|quant",
  "skills": [
   {

@@ -123,6 +123,20 @@ export function californiaBar(text) {
   return !allowWithCA && allowWithout ? allowWithout : null;
 }
 
+// Does the posting place the job outside the US, whatever the feed's location says? ("Location: Remote In India"
+// on an Adzuna role filed under San Diego.) Alex, Dec 5, 2026: "Yes, drop those"; DECISIONS #29. Reads the first
+// 2,000 characters, line by line; a line that also names the US doesn't count. Returns the line, or null.
+const COUNTRY = 'india|philippines|pakistan|bangladesh|sri lanka|nepal|canada|mexico|united kingdom|uk|england|ireland|germany|france|spain|portugal|poland|romania|ukraine|netherlands|brazil|argentina|colombia|chile|peru|costa rica|south africa|nigeria|kenya|egypt|vietnam|thailand|indonesia|malaysia|singapore|australia|new zealand|israel|turkey|uae|europe|emea|latam|latin america|apac';
+// Not "based in" alone: "a company based in Canada" says where the employer sits, not the job.
+const ABROAD = new RegExp(`\\b(?:(?:job |work )?location|must (?:be )?(?:based|located|resid(?:e|ing)) in)\\s*[:\\-–]?\\s*(?:the\\s+)?(?:remote\\s*(?:[-–,(]\\s*|in\\s+)?)?(?:${COUNTRY})\\b|\\bremote\\s*(?:[-–,(:]\\s*|in\\s+)(?:${COUNTRY})\\b`, 'i');
+const US_TOO = /\b(?:us|u\.s\.a?\.?|usa|united states|america|anywhere)\b/i;
+export function abroadOnly(text) {
+  for (const line of String(text || '').slice(0, 2000).split(/\n|\s{2,}|\\n/)) {
+    if (ABROAD.test(line) && !US_TOO.test(line.replace(/\bU\.?K\.?\b/g, ''))) return line.trim().slice(0, 200);
+  }
+  return null;
+}
+
 export function workplaceFrom(locations, title, text) {
   const s = `${locations.join(' ')} ${title}`.toLowerCase();
   if (/\bhybrid\b/.test(s)) return 'hybrid';
