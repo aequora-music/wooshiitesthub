@@ -1,5 +1,33 @@
 // Filter and score. Every drop keeps its reasons; every point keeps its source.
-import { makeLocator } from './location.mjs';
+import { makeLocator, californiaBar } from './location.mjs';
+
+// Does the posting require a security clearance the applicant already holds? She holds none (her resume lists none),
+// so such a role is out (Alex, Dec 5, 2026: "Yes, add filters"; DECISIONS #28). Returns the clause, or null.
+// "Active TS/SCI clearance", "TS/SCI with polygraph", "must hold a Secret clearance" → required.
+// "Active clearance or the ability to obtain one", "and/or suitability", "will receive priority", anything under a
+// Preferred heading → not required; those stay in (the clearancePattern stretch rule may still mark them).
+const ACTIVE_CLEARANCE = /\b(?:active|current|existing|must (?:have|possess|hold))\b[^.;]{0,40}?\b(?:secret|top secret|ts\/sci|ts-sci|ts|sci|dod|security|government|public trust)\b[^.;]{0,25}?\bclearance\b|\bts\/sci\b[^.;]{0,30}?\bpoly(?:graph)?\b|\bactive\s+(?:dod\s+)?ts\/sci\b/i;
+const NOT_REQUIRED = /\b(?:or|and\/or)\b[^.;]{0,30}?\b(?:eligib|abilit|able to|willing|suitab|capable|clearable|obtain)|\b(?:prefer|preferred|preference|priority|a plus|nice to have|desired|desirable|bonus|advantage)\b/i;
+const HEAD_PREF = /\b(?:preferred|desired|nice[- ]to[- ]haves?|good to have|bonus|plus|impressive|stand out|ideally)\b[^:\n]{0,60}:/gi;
+const HEAD_REQ = /\b(?:basic|minimum|required|requirements|qualifications|what you(?:'ll)? need|must have|you have)\b[^:\n]{0,20}:/gi;
+// Where the last heading of a kind ends (its colon); "Preferred Qualifications:" ends both kinds at one colon, and a tie
+// goes to Preferred.
+const lastIndex = (re, s) => { let i = -1; for (const m of s.matchAll(re)) i = m.index + m[0].length; return i; };
+export function activeClearance(text) {
+  const t = String(text || '');
+  const re = new RegExp(ACTIVE_CLEARANCE.source, 'gi');
+  for (const m of t.matchAll(re)) {
+    const start = Math.max(0, t.lastIndexOf('\n', m.index) + 1, ...['. ', '• ', '; '].map((s) => t.lastIndexOf(s, m.index) + s.length));
+    const endAt = t.slice(m.index).search(/[.;•\n]\s/);
+    const clause = t.slice(start, endAt < 0 ? undefined : m.index + endAt + 1);
+    if (NOT_REQUIRED.test(clause)) continue;
+    const before = t.slice(Math.max(0, m.index - 1500), m.index);
+    const pref = lastIndex(HEAD_PREF, before);
+    if (pref >= 0 && pref >= lastIndex(HEAD_REQ, before)) continue;
+    return clause.trim().slice(0, 240);
+  }
+  return null;
+}
 import { jobNeeds, compileNodes, haveSkills, classOf } from './skilltree-core.mjs';
 
 const WORDNUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -506,6 +534,11 @@ export function makeAnalyzer(cfg) {
     }
     if (clearance && clearance.test(both)) reach('stretch: security clearance required', 'security clearance required', 'clearance');
     for (const o of descOuts) if (o.re.test(text)) drop.push(o.reason);
+    // She lives in California and holds no clearance: postings that rule either out are dropped (DECISIONS #28).
+    a.caBar = californiaBar(text);
+    if (a.caBar) drop.push('bars California residents');
+    a.activeClearance = activeClearance(text);
+    if (a.activeClearance) drop.push('requires an active security clearance');
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
     if (a.staffing) tags.push('staffing agency');

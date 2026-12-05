@@ -85,6 +85,44 @@ export function makeLocator(places) {
   return { classify, classifyOne };
 }
 
+// Does the posting bar California residents? She lives in California, so such a role can never be hers
+// (Alex, Dec 5, 2026: "Yes, add filters"; DECISIONS #28). Returns the clause that bars her, or null.
+// - Deny clause: "cannot consider applicants from these states: Alaska, California…", "remote work is NOT
+//   permitted in: CA, CO…", "anywhere in the US except California" → barred.
+// - Allow list: "must reside in one of the following states: AL, AZ…" or "Fully Remote Role from these states: …"
+//   with 3 or more states and no California → barred, unless another allow list in the posting includes California
+//   (Kin lists one set for sales agents and another, with CA, for everyone else).
+// - A preference ("preference for candidates located in…") is not a rule and is ignored.
+const STATE_ABBR = new RegExp(`\\b(?:${STATES}|CA)\\b`, 'g'); // capitals only: "in", "or", "me" are words
+const STATE_NAME = new RegExp(`\\b(?:${STATE_NAMES}|California)\\b`, 'gi');
+const calIn = (s) => /\bCA\b/.test(s) || /\bcalif(?:ornia\b|\.)/i.test(s);
+const DENY = /\b(?:not|cannot|can't|unable to|ineligible)\b\s+(?:\w+\s+){0,5}?(?:hire|hiring|employ|employing|consider|considering|accept|accepting|permitted|allowed|eligible|open|available)\b|\b(?:excluding|except(?: for)?|other than|with the exception of)\b/i;
+const DENY_CONTEXT = /\b(?:hire|hiring|employ|candidates?|applicants?|residents?|reside|residing|located|remote|states?|work)\b/i;
+const ALLOW = /\b(?:must|required to|need to|only|able to)\b[^.•]{0,60}\b(?:reside|residing|live|living|located|based|work from|sit|resident)\b[^.•]{0,40}\b(?:following|these)\b|\b(?:remote|role|position)s?\b[^.•]{0,30}\bfrom (?:these|the following) states\b|\b(?:residency|eligibility) is limited to\b|\bsit in any of the following\b|\bhiring (?:in|from) the following states\b/i;
+
+export function californiaBar(text) {
+  const t = String(text || '');
+  // Clauses: a list stays inside one clause ("AL, AZ, and WI."), so cut at sentence ends, bullets and line breaks.
+  const clauses = t.split(/(?<=[a-z)][.!?])\s+(?=[A-Z])|\s*[•\n]\s*/);
+  let allowWithCA = false, allowWithout = null;
+  for (const c of clauses) {
+    if (/\bprefer/i.test(c)) continue;
+    const m = c.match(DENY);
+    if (m && DENY_CONTEXT.test(c) && calIn(c.slice(m.index))) {
+      // "California residents: we will not ask about salary history" style notices name CA before the verb; skip
+      // a clause whose only California mention is a privacy or pay-law notice.
+      if (!/privacy|consumer|salary history|fair chance|pay (?:transparency|range|scale)|ccpa|cpra|labor code/i.test(c)) return c.trim().slice(0, 240);
+    }
+    if (ALLOW.test(c)) {
+      const states = (c.match(STATE_ABBR) || []).length + (c.match(STATE_NAME) || []).length;
+      if (states < 3) continue;
+      if (calIn(c)) allowWithCA = true;
+      else allowWithout ||= c.trim().slice(0, 240);
+    }
+  }
+  return !allowWithCA && allowWithout ? allowWithout : null;
+}
+
 export function workplaceFrom(locations, title, text) {
   const s = `${locations.join(' ')} ${title}`.toLowerCase();
   if (/\bhybrid\b/.test(s)) return 'hybrid';
