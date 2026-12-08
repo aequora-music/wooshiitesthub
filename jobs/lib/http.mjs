@@ -35,6 +35,10 @@ export function makeGetJSON({ headers: base = {}, perHost = 0, fetchImpl } = {})
             : { method: 'POST', headers: { ...base, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal };
           const res = await (fetchImpl || fetch)(url, init);
           if (res.status === 404) return { status: 404, data: null };
+          // Cloudflare's bot check (header "cf-mitigated: challenge", an HTML page, status 403 or 429) is not a rate
+          // limit: the site asks scripts to prove they are a browser. Reported at once and never retried or worked around
+          // (found Dec 8, 2026: every Workday "429" since Dec 4 was this check; a browser on the same PC got 200).
+          if (res.headers?.get?.('cf-mitigated') === 'challenge') return { status: res.status, data: null, error: `HTTP ${res.status} bot check (Cloudflare)`, challenge: true };
           if (res.status === 429 || res.status >= 500) return { retry: true, status: res.status };
           if (!res.ok) return { status: res.status, data: null };
           const text = await res.text();
