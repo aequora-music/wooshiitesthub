@@ -326,6 +326,10 @@
   {
    "reason": "data-entry job",
    "pattern": "\\b(position|job title|title|role)\\s*:\\s*data entry\\b|\\bstrong typing (ability|skills?)\\b|\\btyping speed\\b|\\b\\d{2,3}\\s*(wpm|words per minute)\\b"
+  },
+  {
+   "reason": "student program (graduation date)",
+   "pattern": "\\b(?:anticipated|expected) (?:date of )?graduation\\b|\\bgraduation date\\b[^.\\n]{0,60}\\b(?:by|between|no later than)\\b|\\bgraduating (?:in|by|between) (?:(?:spring|summer|fall|winter|may|june|december) )?20\\d\\d\\b|\\bclass of 20\\d\\d\\b"
   }
  ],
  "ghostPatterns": "\\b(talent pool|talent community|pipeline (role|requisition|posting)|future opportunit\\w*|evergreen (role|posting|requisition)|general application|not (a|an) (active|current) (opening|position))\\b",
@@ -912,6 +916,18 @@
    "weight": 0,
    "has": true,
    "model": "hire"
+  },
+  {
+   "key": "QNXT (health plan claims system)",
+   "pattern": "\\bqnxt\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "OneStream / Hyperion (finance consolidation)",
+   "pattern": "\\bonestream\\b|\\bhyperion\\b",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [

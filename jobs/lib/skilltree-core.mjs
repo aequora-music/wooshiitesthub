@@ -92,8 +92,16 @@ export function jobNeeds(job, nodes, have) {
     }
   }
   if (req.found) {
-    const all = text.split('\n');
-    for (const n of gaps) if (!out[n.id] && all.some((l) => n.re.test(l) && !n.skipRe?.test(l))) put(n.id, 'M');
+    // Outside the requirements section a tool is a mention, unless its own bullet or sentence ends in "required"
+    // ("Proficiency with QNXT and Microsoft Office Suite … required."; Dec 8, 2026: some postings run every bullet into
+    // one line, so the section reader misses it). "Not required", "preferred" and "X or Y" bullets stay mentions.
+    const segs = text.split(/\n|•|(?<=[.;])\s+/);
+    const reqSeg = (l) => /\brequired[.!]?\s*$/i.test(l.trim()) && !/\b(?:as|when|if|where|than|unless) required\b/i.test(l) && !PREF_LINE.test(l) && !ALT_JOIN.test(l);
+    for (const n of gaps) {
+      if (out[n.id]) continue;
+      const hits = segs.filter((l) => n.re.test(l) && !n.skipRe?.test(l));
+      if (hits.length) put(n.id, hits.some(reqSeg) ? 'R' : 'M');
+    }
   }
   return out;
 }

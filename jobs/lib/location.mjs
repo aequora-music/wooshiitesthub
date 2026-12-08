@@ -7,6 +7,8 @@ const OTHER_STATE = new RegExp(`,\\s*(${STATES})\\b|\\b(${STATE_NAMES})\\b`);
 const CA = /\b(CA|California|Calif\.?)\b/;
 const NON_US = /\b(canada|mexico|uk|united kingdom|england|london|ireland|dublin|germany|berlin|france|paris|spain|madrid|barcelona|italy|netherlands|amsterdam|poland|india|bangalore|bengaluru|hyderabad|pune|singapore|japan|tokyo|korea|seoul|china|shanghai|beijing|hong kong|taiwan|australia|sydney|melbourne|brazil|são paulo|sao paulo|argentina|colombia|chile|philippines|manila|israel|tel aviv|emea|apac|latam|europe|toronto|vancouver|montreal|ontario|british columbia|quebec|portugal|lisbon|sweden|stockholm|denmark|norway|finland|switzerland|zurich|austria|vienna|belgium|czech|prague|romania|ukraine|turkey|istanbul|dubai|uae|saudi|south africa|nigeria|kenya|egypt|vietnam|thailand|indonesia|malaysia|new zealand|costa rica|guatemala|peru|uruguay)\b/i;
 const US = /\b(us|u\.s\.|usa|united states|u\.s\.a\.|north america|americas|nationwide|anywhere in the us)\b/i;
+// The same checks as regex sources, for the Workday browser read (lib/sources/workday.mjs browserPlan). OTHER and CA are case-sensitive, NON_US is not.
+export const PLACE_RX = { other: OTHER_STATE.source, nonus: NON_US.source, ca: CA.source };
 
 // Which tier wins when a job lists several places (and which copy of a duplicate is kept).
 export const TIER_RANK = { la: 6, sd: 5, 'la-remote': 4, oc: 3, 'remote-us': 2, 'remote-unclear': 1 };
@@ -126,13 +128,14 @@ export function californiaBar(text) {
 // Does the posting place the job outside the US, whatever the feed's location says? ("Location: Remote In India"
 // on an Adzuna role filed under San Diego.) Alex, Dec 5, 2026: "Yes, drop those"; DECISIONS #29. Reads the first
 // 2,000 characters, line by line; a line that also names the US doesn't count. Returns the line, or null.
-const COUNTRY = 'india|philippines|pakistan|bangladesh|sri lanka|nepal|canada|mexico|united kingdom|uk|england|ireland|germany|france|spain|portugal|poland|romania|ukraine|netherlands|brazil|argentina|colombia|chile|peru|costa rica|south africa|nigeria|kenya|egypt|vietnam|thailand|indonesia|malaysia|singapore|australia|new zealand|israel|turkey|uae|europe|emea|latam|latin america|apac';
+const COUNTRY = 'india|philippines|pakistan|bangladesh|sri lanka|nepal|canada|mexico|united kingdom|uk|england|ireland|germany|france|spain|portugal|poland|romania|ukraine|netherlands|brazil|argentina|colombia|chile|peru|costa rica|south africa|nigeria|kenya|egypt|vietnam|thailand|indonesia|malaysia|singapore|australia|new zealand|israel|turkey|uae|europe|emea|latam|latin america|south america|central america|apac';
 // Not "based in" alone: "a company based in Canada" says where the employer sits, not the job.
 const ABROAD = new RegExp(`\\b(?:(?:job |work )?location|must (?:be )?(?:based|located|resid(?:e|ing)) in)\\s*[:\\-–]?\\s*(?:the\\s+)?(?:remote\\s*(?:[-–,(]\\s*|in\\s+)?)?(?:${COUNTRY})\\b|\\bremote\\s*(?:[-–,(:]\\s*|in\\s+)(?:${COUNTRY})\\b`, 'i');
 const US_TOO = /\b(?:us|u\.s\.a?\.?|usa|united states|america|anywhere)\b/i;
 export function abroadOnly(text) {
   for (const line of String(text || '').slice(0, 2000).split(/\n|\s{2,}|\\n/)) {
-    if (ABROAD.test(line) && !US_TOO.test(line.replace(/\bU\.?K\.?\b/g, ''))) return line.trim().slice(0, 200);
+    // "Latin America", "South America" and "Central America" are not the US (Dec 8: "Remote, Latin America" passed).
+    if (ABROAD.test(line) && !US_TOO.test(line.replace(/\bU\.?K\.?\b/g, '').replace(/\b(?:latin|south|central)\s+america\b/gi, ''))) return line.trim().slice(0, 200);
   }
   return null;
 }

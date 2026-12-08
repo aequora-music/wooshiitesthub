@@ -540,7 +540,8 @@ export function makeAnalyzer(cfg) {
     a.activeClearance = activeClearance(text);
     if (a.activeClearance) drop.push('requires an active security clearance');
     // The posting itself places the job abroad ("Location: Remote In India"), whatever the feed said (DECISIONS #29).
-    a.abroad = abroadOnly(text);
+    // The title counts too ("Product Analyst - Remote, Latin America", Dec 8, 2026).
+    a.abroad = abroadOnly(text) || abroadOnly(title);
     if (a.abroad) drop.push('job located outside the US');
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
@@ -943,7 +944,7 @@ export function makeAnalyzer(cfg) {
     return 'more';
   }
 
-  return { analyze, tier, titleGroup, skillMatch, loc, candidate, imputePay, model, hire: H, fit: FT };
+  return { analyze, tier, titleGroup, titlePatterns: groups.map((g) => g.pattern), skillMatch, loc, candidate, imputePay, model, hire: H, fit: FT };
 }
 
 // The job score's gap catalog: Grow's skills she doesn't have (one source of gaps; statistics, which her degree
