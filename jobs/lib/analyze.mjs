@@ -252,6 +252,9 @@ export const FIT = {
   best: 90, good: 80, qualified: 70,
   // Reach: under `qualified` or short a credential, with a posted (or Adzuna-estimated) pay midpoint at least this.
   reachPayMin: 116000,
+  // A posting asking this many years or more (6+ drops) is never Best or Good fit: she has herYears (Alex, Dec 10;
+  // DECISIONS #33). The years still count in the fit as her share of the years asked.
+  gateYears: 5,
   // Catalog keys that are credentials (a license or certificate, not a tool): required ones keep a role out of Best and Good fit.
   credentials: ['CPA', 'PMP', 'Six Sigma'],
   // A narrower skill of hers counts once with its parent when both are named (MySQL is SQL; Power Query and VBA are Excel).
@@ -717,6 +720,7 @@ export function makeAnalyzer(cfg) {
       const yrs = (n) => `${n}+ year${n === 1 ? '' : 's'}`;
       if (a.years != null) {
         add('years', a.years <= FT.herYears ? `asks ${yrs(a.years)}: she has ${FT.herYears}` : `asks ${yrs(a.years)}: she has ${FT.herYears} (${FT.herYears} of ${a.years})`, 'required', Math.min(1, FT.herYears / a.years));
+        if (FT.gateYears != null && a.years >= FT.gateYears) a.fitGate.push(yrs(a.years));
       } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title)) {
         add('years', `${a.manager ? 'manager' : 'senior or lead'} title, no years stated: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${FT.herYears})`, 'required', Math.min(1, FT.herYears / FT.seniorAssumedYears), { assumed: true });
       }

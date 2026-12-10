@@ -929,6 +929,24 @@
    "pattern": "\\bonestream\\b|\\bhyperion\\b",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "ArcGIS / Esri (GIS software)",
+   "pattern": "\\barcgis\\b|\\besri\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Geodatabases (GIS data design)",
+   "pattern": "\\bgeodatabases?\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "GNSS / GPS field data collection",
+   "pattern": "\\bgnss\\b",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [
