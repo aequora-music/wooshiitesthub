@@ -65,10 +65,17 @@ export function parseYears(text) {
         const lo = toN(m[1]);
         if (lo == null || lo > 15) continue;
         const isPref = prefSection || PREF_RE.test(s.slice(0, m.index)) || PREF_RE.test(s.slice(end, end + 40));
-        (isPref ? p : r).push(lo);
+        (isPref ? p : r).push({ n: lo, at: m.index, end });
       }
-      if (r.length) req.push(Math.min(...r));
-      if (p.length) pref.push(Math.min(...p));
+      // Two counts in one sentence: alternatives ("4+ years …, or 2+ years of IT experience") ask the smaller; joined
+      // asks ("8+ years of BI and the last 3-4 years of Power BI") both apply, so the larger counts (Dec 11, 2026).
+      const pick = (xs) => {
+        const ns = xs.map((x) => x.n);
+        const alt = xs.some((x, i) => i > 0 && /\bor\b/i.test(s.slice(xs[i - 1].end, x.at)));
+        return alt ? Math.min(...ns) : Math.max(...ns);
+      };
+      if (r.length) req.push(pick(r));
+      if (p.length) pref.push(pick(p));
     }
   }
   return { min: req.length ? Math.max(...req) : null, preferred: pref.length ? Math.max(...pref) : null };
