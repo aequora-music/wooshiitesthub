@@ -363,7 +363,7 @@ async function syncAndWait() {
   await syncNow();
 }
 
-// ---------- full search asked for from her phone or another browser ----------
+// ---------- full search asked for from the web app (her laptop or phone) ----------
 // The web app leaves a request in hunts/{id}; this page (the desktop app, signed in) runs the full hunt with
 // Adzuna on this PC, passes the progress on, syncs the new run up and marks the request done.
 const answering = new Set();
@@ -377,7 +377,7 @@ function answerHuntRequests() {
 }
 async function runRequestedHunt(id) {
   await cloud.setHunt(id, { status: 'running', startedAt: new Date().toISOString(), progress: { stage: 'desktop', message: "Alex's PC is starting the full search…", done: null, total: null } });
-  note('Her phone asked for a full search; running it here 🌸');
+  note('She asked for a full search from the web app; running it here 🌸');
   await syncAndWait(); // her latest settings first
   await localApi('/api/hunt', {});
   const e = await new Promise((resolve, reject) => {
@@ -403,9 +403,9 @@ async function runRequestedHunt(id) {
 }
 
 // ---------- Adzuna full postings after a search started from the app (Dec 15, 2026; DECISIONS #38) ----------
-// With the job finder's browser extension (extension/) in this browser, a search started here or from her phone is
+// With the job finder's browser extension (extension/) in this browser, a search started here or from the web app (her laptop or phone) is
 // followed by the Adzuna fill in a background tab: the same pages, pace and stops as docs/adzuna-fill.md. The tab
-// closes itself; the next sync takes the full postings to her phone. Without the extension nothing happens here.
+// closes itself; the next sync takes the full postings to the web app. Without the extension nothing happens here.
 function autoFill() {
   if (DOOR !== 'desktop' || !document.documentElement.dataset.jfHelper) return false;
   window.postMessage({ jf: 'start-adzuna-fill' }, location.origin);
