@@ -221,6 +221,7 @@ function attachHunt() {
         <a class="btn" href="#/jobs/${enc(e.stamp)}" style="font-size:19px;padding:14px 30px">See my jobs →</a></div>`);
       $('#go') && ($('#go').disabled = false);
       api('/api/state').then((st) => { const lr = $('#lastrun'); if (lr) lr.innerHTML = lastRunCard(st.last); });
+      window.DATA.autoFill?.(); // Adzuna full postings in a background tab, when the extension is there
     }
     if (e.type === 'failed') { es.close(); box.insertAdjacentHTML('beforeend', `<div class="note warn" style="margin-top:12px">😿 The run stopped: ${esc(e.message)}</div>`); $('#go') && ($('#go').disabled = false); }
     if (e.type === 'idle') es.close();

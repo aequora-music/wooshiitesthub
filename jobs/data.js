@@ -317,29 +317,40 @@ const inbox = {
 };
 
 // ---------- desktop sync loop ----------
-let syncTimer = null, syncing = false, again = false;
+let syncTimer = null, syncing = false, again = false, syncGen = 0;
+// A sync that hasn't finished in 2 minutes is given up (Dec 15, 2026): a request that never answers (the app restarted
+// mid-sync, or the cloud waiting on a lost connection) used to leave "Syncing…" up for good and stop every later sync.
+const SYNC_LIMIT_MS = 120000;
 function scheduleSync(ms = 1500) {
   if (DOOR !== 'desktop' || !cloud) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncNow, ms);
 }
+async function syncOnce(gen) {
+  const local = await localApi('/api/sync/export');
+  const { plan, pull } = await cloud.syncDesktop(local);
+  const pulls = Object.values(pull).reduce((t, x) => t + (Array.isArray(x) ? x.length : Object.keys(x).length), 0);
+  if (pulls) { await localApi('/api/sync/import', pull); refreshSoon(); }
+  if (gen !== syncGen) return; // a later sync took over after the time limit
+  state.lastSync = new Date();
+  const pushed = Object.values(plan.counts).reduce((t, n) => t + n, 0);
+  state.sync = `Synced ${state.lastSync.toLocaleTimeString('en-US', { timeStyle: 'short' })}${pushed || pulls ? ` (${pushed} up, ${pulls} down)` : ''}`;
+}
 async function syncNow() {
   if (!cloud) return;
   if (syncing) { again = true; return; }
   syncing = true;
+  const gen = ++syncGen;
   state.sync = 'Syncing…'; drawAccount();
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('it took over 2 minutes; trying again in a minute')), SYNC_LIMIT_MS); });
   try {
-    const local = await localApi('/api/sync/export');
-    const { plan, pull } = await cloud.syncDesktop(local);
-    const pulls = Object.values(pull).reduce((t, x) => t + (Array.isArray(x) ? x.length : Object.keys(x).length), 0);
-    if (pulls) { await localApi('/api/sync/import', pull); refreshSoon(); }
-    state.lastSync = new Date();
-    const pushed = Object.values(plan.counts).reduce((t, n) => t + n, 0);
-    state.sync = `Synced ${state.lastSync.toLocaleTimeString('en-US', { timeStyle: 'short' })}${pushed || pulls ? ` (${pushed} up, ${pulls} down)` : ''}`;
+    await Promise.race([syncOnce(gen), limit]);
   } catch (e) {
     console.warn(e);
     state.sync = `Sync paused: ${e.message}`;
   }
+  clearTimeout(timer);
   syncing = false;
   drawAccount();
   if (again) { again = false; scheduleSync(500); }
@@ -388,6 +399,18 @@ async function runRequestedHunt(id) {
   await syncAndWait(); // the new run goes up before the request says done
   await cloud.setHunt(id, { status: 'done', stamp: e.stamp, kept: e.kept, finishedAt: new Date().toISOString() });
   refreshSoon();
+  autoFill();
+}
+
+// ---------- Adzuna full postings after a search started from the app (Dec 15, 2026; DECISIONS #38) ----------
+// With the job finder's browser extension (extension/) in this browser, a search started here or from her phone is
+// followed by the Adzuna fill in a background tab: the same pages, pace and stops as docs/adzuna-fill.md. The tab
+// closes itself; the next sync takes the full postings to her phone. Without the extension nothing happens here.
+function autoFill() {
+  if (DOOR !== 'desktop' || !document.documentElement.dataset.jfHelper) return false;
+  window.postMessage({ jf: 'start-adzuna-fill' }, location.origin);
+  note('Reading the Adzuna roles\' full postings in a background tab 📄');
+  return true;
 }
 window.addEventListener('focus', () => scheduleSync(200));
 
@@ -488,7 +511,7 @@ function gate(kind, detail = '') {
 function ungate() { document.body.classList.remove('gated'); }
 
 window.DATA = {
-  door: DOOR, me, ready, api, huntEvents, deliver, deliverLetter, makeFile, state, signIn, signOut,
+  door: DOOR, me, ready, api, huntEvents, deliver, deliverLetter, makeFile, autoFill, state, signIn, signOut,
   syncNow: () => scheduleSync(0), cloud: () => cloud,
   // The web screens need the cloud; until then (signed out, loading, private) the sign-in screen stays up.
   isReady: () => DOOR === 'desktop' || !!cloud,
