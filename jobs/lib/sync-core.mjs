@@ -21,6 +21,9 @@ export const SPACE = 'spaces/wonshil';
 export const RUNS_TO_SYNC = 3;
 
 // FNV-1a over the JSON text: a short content fingerprint (not security), the same in Node and browsers.
+// A tailor draft's hash: its resume doc, plus the cover letter once it has one (Dec 15, 2026), so a letter-only edit
+// syncs while drafts without a letter keep the hash they had.
+export const draftHashOf = (d) => (d ? hashOf(d.letter ? { doc: d.doc, letter: d.letter } : d.doc) : null);
 export function hashOf(value) {
   const s = typeof value === 'string' ? value : JSON.stringify(value ?? null);
   let h1 = 0x811c9dc5, h2 = 0x01000193;
@@ -107,7 +110,7 @@ export function planSync(local, remote, { now = new Date().toISOString() } = {})
   for (const t of local.tailor || []) {
     localFolders.add(t.folder);
     const r = remote.tailor.get(t.folder);
-    const dh = t.draft ? hashOf(t.draft.doc) : null;
+    const dh = draftHashOf(t.draft);
     if (!r) push.push({ kind: 'folder', folder: t.folder, job: t.job, draft: t.draft });
     else if (t.draft && r.draftHash !== dh) {
       if (newer(t.draft.savedAt, r.draftSavedAt) > 0) push.push({ kind: 'draft', folder: t.folder, draft: t.draft });

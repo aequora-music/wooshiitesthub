@@ -947,6 +947,48 @@
    "pattern": "\\bgnss\\b",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "UKG / Kronos (workforce management)",
+   "pattern": "\\bukg\\b|\\bkronos\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Dell Boomi (integration platform)",
+   "pattern": "\\bboomi\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "FDA 21 CFR 820 / ISO 13485 (medical device quality systems)",
+   "pattern": "21 ?cfr(?: part)? ?820\\b|\\biso ?13485\\b|\\bqmsr\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "YouTube / social media APIs",
+   "pattern": "\\byoutube (?:data|analytics|api|studio)\\b|\\bsocial media apis?\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "WMS / Manhattan (warehouse management systems)",
+   "pattern": "\\bo?wms\\b|warehouse management system|manhattan (?:associates|active|scale)",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "QuickBooks",
+   "pattern": "\\bquickbooks\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "EDI (electronic data interchange)",
+   "pattern": "\\bedi\\b|electronic data interchange",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [

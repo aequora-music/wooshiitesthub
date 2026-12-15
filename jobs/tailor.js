@@ -34,7 +34,7 @@ const TD = {
   },
   applied: (doc, ops) => ops.every((o) => JSON.stringify(TD.get(doc, o.target)) === JSON.stringify(o.value)),
 };
-const T = { doc: null, data: null, undo: [], prev: {}, saveTimer: null, prevTimer: null, mode: 'edit', snapAt: 0 };
+const T = { doc: null, data: null, undo: [], prev: {}, saveTimer: null, prevTimer: null, mode: 'edit', snapAt: 0, letter: '', letterOwn: false, letterTimer: null };
 
 function flushTailor() {
   if (T.saveTimer) { clearTimeout(T.saveTimer); T.saveTimer = null; saveTailor(); }
@@ -60,7 +60,7 @@ function changed(structural) {
 async function saveTailor() {
   const { stamp, id } = T;
   try {
-    const r = await api('/api/tailor/save', { stamp, id, doc: T.doc, cityAuto: T.data.draft.cityAuto || null });
+    const r = await api('/api/tailor/save', { stamp, id, doc: T.doc, cityAuto: T.data.draft.cityAuto || null, ...(T.letterOwn ? { letter: T.letter } : {}) });
     if (T.id !== id) return;
     T.data.facts = r.facts;
     setStatus(`Saved ✓ ${new Date(r.savedAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}`);
@@ -103,9 +103,10 @@ async function tailor(stamp, id) {
           <div class="row" style="margin-top:10px"><button class="btn" data-export="pdf">⬇️ PDF</button><button class="btn soft" data-export="docx">⬇️ Word (.docx)</button><button class="btn ghost" data-export="txt">📋 Copy as text</button></div>
           <div class="hint">PDF for most portals; Word when a portal asks for .docx; text for forms with a box to paste into. Each download saves a numbered version for this job.</div>
           <div id="t-versions"></div></div>
+        <div class="card t-letter" id="t-letter"></div>
       </section>
     </div>`;
-  renderEditor(); renderSuggestions(); renderFacts(); renderVersions(); renderPreview(); renderCity();
+  renderEditor(); renderSuggestions(); renderFacts(); renderVersions(); renderPreview(); renderCity(); renderLetter();
   window.scrollTo(0, 0);
   requestAnimationFrame(regrow);
   $('#t-base').onchange = async (e) => {
@@ -371,6 +372,89 @@ async function exportAs(format, btn) {
       if (r.pages > 1) toast(`Heads-up: the PDF has ${r.pages} pages. Hide a line or two to fit one page.`, true);
     }
     S.jobData = null;
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = label;
+}
+
+// ---------- cover letter (Dec 15, 2026: asked for by the job seeker) ----------
+// Claude's draft comes from the prep packet ("## Cover letter"), built only from facts on her resume. Once she edits
+// it, her text is saved with this job's draft and synced like the resume. The files put her name, contact line and
+// today's date on top.
+const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
+const countText = () => { const n = words(T.letter); return `${n} word${n === 1 ? '' : 's'}${n > 400 ? ' · long: about 250 to 350 fits one page' : ''}`; };
+function renderLetter() {
+  const box = $('#t-letter'), L = T.data.letter;
+  if (!box) return;
+  if (!L) { box.hidden = true; return; }
+  T.letterOwn = typeof L.saved === 'string';
+  T.letter = T.letterOwn ? L.saved : (L.claude || '');
+  const hint = T.letterOwn ? 'Your letter for this job. It saves as you type.'
+    : L.claude ? "Claude's draft for this job, built only from facts on your resume. Make it yours: rewrite it in your own voice before you send it. It saves as you type."
+      : 'No draft for this role yet. Write your own here; it saves as you type, and the fact check and downloads work the same.';
+  box.innerHTML = `<h3>✉️ Cover letter</h3>
+    <p class="hint" style="margin-top:0">${esc(hint)}</p>
+    <textarea id="t-l-text" class="text t-l-text" rows="16" spellcheck="true" placeholder="Dear Hiring Manager,">${esc(T.letter)}</textarea>
+    <div class="row small t-l-bar"><span id="t-l-count" class="muted"></span><span id="t-l-status" class="muted"></span>
+      <button class="btn ghost small" id="t-l-reset" ${L.claude && T.letterOwn && T.letter !== L.claude ? '' : 'hidden'}>↺ Back to Claude's draft</button></div>
+    <div id="t-l-flags"></div>
+    <label class="small"><b>File name</b> <span class="muted">(what the employer sees)</span><input class="text" id="t-l-name" value="${esc(L.fileBase || '')}"></label>
+    <div class="row" style="margin-top:10px"><button class="btn" data-lexport="pdf">⬇️ PDF</button><button class="btn soft" data-lexport="docx">⬇️ Word (.docx)</button><button class="btn ghost" id="t-l-copy">📋 Copy the text</button></div>
+    <div class="hint">Your name and contact line (from this job's resume) and today's date go at the top of the file. Copy the text for a form with a box to paste into.</div>
+    <div id="t-l-versions"></div>`;
+  renderLetterBits();
+  const ta = $('#t-l-text');
+  ta.addEventListener('input', () => {
+    T.letter = ta.value; T.letterOwn = true;
+    $('#t-l-reset').hidden = !(L.claude && T.letter !== L.claude);
+    $('#t-l-count').textContent = countText();
+    $('#t-l-status').textContent = 'Saving…';
+    clearTimeout(T.letterTimer);
+    T.letterTimer = setTimeout(saveLetter, 900);
+  });
+  $('#t-l-reset').onclick = () => {
+    if (!confirm("Put Claude's draft back? Your edits to the letter are replaced.")) return;
+    ta.value = L.claude; ta.dispatchEvent(new Event('input'));
+  };
+  $('#t-l-copy').onclick = async () => {
+    await flushLetter();
+    navigator.clipboard.writeText(T.letter).then(() => toast('Letter copied 📋'), () => toast('Copy did not work; select the text and copy it.', true));
+  };
+  for (const b of $$('[data-lexport]')) b.onclick = () => exportLetter(b.dataset.lexport, b);
+}
+function renderLetterBits() {
+  const L = T.data.letter;
+  $('#t-l-count').textContent = countText();
+  const fl = L.flags || [];
+  $('#t-l-flags').innerHTML = fl.length ? `<div class="note small" style="margin:8px 0"><b>Check before sending:</b><ul style="margin:4px 0 0 18px;padding:0">${fl.map((x) => `<li>${esc(x.message)}</li>`).join('')}</ul></div>` : '';
+  const lab = { pdf: 'PDF', docx: 'Word', txt: 'Text' };
+  $('#t-l-versions').innerHTML = (L.versions || []).length ? `<div class="t-vers"><b class="small">Saved letters for this job</b>${L.versions.map((v) => `<div class="small">v${v.v} · ${esc(when(v.savedAt))} · ${v.files.map((x) => `<a href="/api/resume/download?f=${enc(`${T.data.folder}/letter-v${v.v}.${x}`)}&name=${enc(v.fileBase || '')}">${lab[x]}</a>`).join(' · ')}</div>`).join('')}</div>` : '';
+}
+async function saveLetter() {
+  T.letterTimer = null;
+  const { stamp, id } = T;
+  try {
+    const r = await api('/api/tailor/letter', { stamp, id, letter: T.letter, doc: T.doc, cityAuto: T.data.draft.cityAuto || null });
+    if (T.id !== id) return;
+    T.data.letter.saved = T.letter; T.data.letter.flags = r.flags;
+    const st = $('#t-l-status'); if (st) st.textContent = `Saved ✓ ${new Date(r.savedAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}`;
+    renderLetterBits();
+  } catch (e) { const st = $('#t-l-status'); if (st) st.textContent = 'Not saved'; toast(e.message, true); }
+}
+async function flushLetter() { if (T.letterTimer) { clearTimeout(T.letterTimer); await saveLetter(); } }
+async function exportLetter(format, btn) {
+  flushTailor();
+  await flushLetter();
+  if (!T.letter.trim()) return toast('The letter is empty.', true);
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = format === 'pdf' ? 'Making the PDF…' : 'Saving…';
+  try {
+    const r = await api('/api/tailor/letter/export', { stamp: T.stamp, id: T.id, doc: T.doc, cityAuto: T.data.draft.cityAuto || null, letter: T.letter, format, name: $('#t-l-name').value });
+    T.data.letter.saved = T.letter; T.letterOwn = true;
+    if (r.versions?.length) { T.data.letter.versions = r.versions; if (r.file) T.data.folder = r.file.split('/')[0]; }
+    renderLetterBits();
+    await window.DATA.deliverLetter(r, format);
+    toast(`${r.version ? `${r.reused ? 'Same as' : 'Saved as'} letter v${r.version} · ` : ''}${r.downloadName} ⬇️`);
   } catch (e) { toast(e.message, true); }
   btn.disabled = false; btn.textContent = label;
 }

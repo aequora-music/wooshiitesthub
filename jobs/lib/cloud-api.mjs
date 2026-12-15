@@ -8,15 +8,15 @@ import { STATUSES, jobKey, trackerIndex } from './store-core.mjs';
 import { queueEntry, evidenceFrom } from './prep-core.mjs';
 import { buildAutoPrep } from './autoprep.mjs';
 import { peopleLinks } from './people-core.mjs';
-import { fromDoc, docText, factsCheck, fileBase, safeFileName, renderHTML, renderText } from './resume-core.mjs';
-import { buildSuggestions, cityFollowsJob, keepCityAuto } from './resume-tailor.mjs';
+import { fromDoc, docText, factsCheck, fileBase, safeFileName, renderHTML, renderText, letterCheck, letterFileBase, renderLetterText } from './resume-core.mjs';
+import { buildSuggestions, cityFollowsJob, keepCityAuto, parsePacket } from './resume-tailor.mjs';
 import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
 import { validatePaste, pasteEntry, withPastedText } from './posting-text-core.mjs';
 import { jobSettings } from './analyze.mjs';
 import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
-import { hashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
+import { hashOf, draftHashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
 import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-core.mjs';
 
 export class CloudError extends Error { constructor(message, extra) { super(message); this.extra = extra; this.data = extra; } }
@@ -177,17 +177,21 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     const packet = packetFor(j);
     const sug = buildSuggestions({ job: j, doc: draft.doc, cfg, packetMd: packet?.kind === 'claude' ? packet.md : null, sourceText: src, check });
     const folder = folderOfJob(j.id);
+    const claudeLetter = packet?.kind === 'claude' ? parsePacket(packet.md).letter : '';
+    const savedLetter = typeof draft.letter === 'string' ? draft.letter : null;
     return {
+      letter: { claude: claudeLetter, saved: savedLetter, flags: letterCheck(savedLetter ?? claudeLetter, src, cfg.skills, `${j.company} ${j.title}`), versions: [], fileBase: letterFileBase(draft.doc.name, j.company) },
       job: { id: j.id, stamp: run.stamp || stampIn, title: j.title, company: j.company, loc: j.loc, locLabel: j.locLabel, tier: j.tier, score: j.score, matched: j.matched || [], gaps: j.gaps || [], apply: j.apply, url: j.url, hasText: !!j.text },
       draft, city: fol.city, facts: check(draft.doc), ...sug, packet: packet?.kind || null,
       versions: versionsIn(folder), folder, bases: basesList(), fileBase: fileBase(draft.doc.name, j.company, j.title),
     };
   }
-  async function saveDraft(j, doc, stampIn, cityAuto) {
+  async function saveDraft(j, doc, stampIn, cityAuto, letter) {
     const folder = await folderFor(j, true, stampIn);
     const old = draftOf(j);
     const auto = keepCityAuto(cityAuto, old.cityAuto);
-    const next = { savedAt: iso(), base: old.base, source: old.source || doc, doc, ...(auto ? { cityAuto: auto } : {}) };
+    const keepLetter = typeof letter === 'string' ? letter.slice(0, 20000) : old.letter;
+    const next = { savedAt: iso(), base: old.base, source: old.source || doc, doc, ...(auto ? { cityAuto: auto } : {}), ...(typeof keepLetter === 'string' ? { letter: keepLetter } : {}) };
     const data = { draft: pack(next), draftSavedAt: next.savedAt, ...touch() };
     await db.set(`tailor/${docId(folder)}`, data, { merge: true });
     M.tailor.set(folder, { ...M.tailor.get(folder), ...data });
@@ -471,7 +475,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
     'POST /api/tailor/save': async ({ body }) => {
       const { j } = await findJob(body?.stamp, body?.id);
       const doc = cleanDoc(body.doc);
-      const { draft } = await saveDraft(j, doc, body.stamp, body.cityAuto);
+      const { draft } = await saveDraft(j, doc, body.stamp, body.cityAuto, body.letter);
       return { ok: true, savedAt: draft.savedAt, facts: factsCheck(doc, sourceTextOf(draft), search().skills) };
     },
     'POST /api/tailor/base': async ({ body }) => {
@@ -486,6 +490,26 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       M.tailor.set(folder, { ...M.tailor.get(folder), ...data });
       return payload(body.stamp, body.id);
     },
+    // The cover letter (Dec 15, 2026): saved with the job's draft. On the web the file is made in the browser from
+    // the text; numbered letter versions are kept on the desktop only.
+    'POST /api/tailor/letter': async ({ body }) => {
+      const { j } = await findJob(body?.stamp, body?.id);
+      if (typeof body.letter !== 'string') throw new CloudError('letter must be text');
+      const cur = draftOf(j);
+      const { draft } = await saveDraft(j, body.doc ? cleanDoc(body.doc) : cur.doc, body.stamp, body.cityAuto ?? cur.cityAuto, body.letter);
+      return { ok: true, savedAt: draft.savedAt, flags: letterCheck(body.letter, sourceTextOf(draft), search().skills, `${j.company} ${j.title}`) };
+    },
+    'POST /api/tailor/letter/export': async ({ body }) => {
+      const { j } = await findJob(body?.stamp, body?.id);
+      const format = String(body.format || 'pdf');
+      if (!FORMATS.includes(format)) throw new CloudError('format must be pdf, docx or txt');
+      if (typeof body.letter !== 'string' || !body.letter.trim()) throw new CloudError('The letter is empty.');
+      const doc = cleanDoc(body.doc);
+      await saveDraft(j, doc, body.stamp, body.cityAuto, body.letter);
+      const r = fromDoc(doc);
+      const name = safeFileName(body.name || letterFileBase(r.name, j.company), format);
+      return { ok: true, version: null, downloadName: name, letter: body.letter, doc, versions: [], text: format === 'txt' ? renderLetterText(r, body.letter) : undefined };
+    },
     'POST /api/tailor/preview': ({ body }) => ({ html: renderHTML(fromDoc(cleanDoc(body?.doc)), { screen: true }) }),
     // Saves a version (the same words again reuse the last number). The file itself is made in the browser.
     'POST /api/tailor/export': async ({ body }) => {
@@ -493,7 +517,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       const format = String(body.format || 'pdf');
       if (!FORMATS.includes(format)) throw new CloudError('format must be pdf, docx or txt');
       const doc = cleanDoc(body.doc);
-      const { folder, draft } = await saveDraft(j, doc, body.stamp, body.cityAuto);
+      const { folder, draft } = await saveDraft(j, doc, body.stamp, body.cityAuto, body.letter);
       const list = versionsIn(folder);
       const last = list[0] ? await versionMeta(folder, list[0].v) : null;
       const reuse = last && JSON.stringify(last.doc) === JSON.stringify(doc);
@@ -558,7 +582,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       tracker: new Map([...M.tracker].map(([id, r]) => [id, r])),
       resumeHash: M.resume.get('main')?.hash || null,
       packets: new Map([...M.packets].map(([id, p]) => [id, p.hash])),
-      tailor: new Map(tailorDocs().map((t) => [t.folder, { draftHash: t.draft ? hashOf(t.draft.doc) : null, draftSavedAt: t.draftSavedAt || t.draft?.savedAt || null, versions: (t.versions || []).map((v) => v.v) }])),
+      tailor: new Map(tailorDocs().map((t) => [t.folder, { draftHash: draftHashOf(t.draft), draftSavedAt: t.draftSavedAt || t.draft?.savedAt || null, versions: (t.versions || []).map((v) => v.v) }])),
       uploads: new Set(M.uploads.keys()),
       queue: new Map([...M.queue].map(([id, q]) => [id, { done: !!q.done }])),
       manual: new Map([...M.manual].map(([id, d]) => [id, { hash: hashOf(unpack(d.v)), updatedAt: d.updatedAt }])),

@@ -8,7 +8,7 @@ import { firebaseConfig, webAuthDomain } from './firebase-config.js';
 import { makeCloud } from './lib/cloud-api.mjs';
 import { makeGetJSON, pool } from './lib/http.mjs';
 import { inboxQuery, fromGmail, sortInbox } from './lib/inbox-core.mjs';
-import { fromDoc, renderHTML, renderText, buildDocx } from './lib/resume-core.mjs';
+import { fromDoc, renderHTML, renderText, buildDocx, renderLetterHTML, buildLetterDocx } from './lib/resume-core.mjs';
 import * as SKILLTREE from './lib/skilltree-core.mjs';
 window.SKILLTREE = SKILLTREE; // the Grow tab and the My jobs gap filter run the same model as the server
 
@@ -105,6 +105,18 @@ async function deliver(r, format) {
   }
   await makeFile(format, r.doc, r.downloadName);
   if (format === 'pdf') note('In the print window, choose "Save as PDF". The file name is ready.');
+}
+// The cover letter's file (Dec 15, 2026): the desktop serves the file it made; the web makes it here.
+async function deliverLetter(r, format) {
+  if (DOOR === 'desktop') {
+    const a = document.createElement('a');
+    a.href = r.url; a.download = r.downloadName; document.body.append(a); a.click(); a.remove();
+    return;
+  }
+  const head = fromDoc(r.doc);
+  if (format === 'pdf') { printPage(renderLetterHTML(head, r.letter), r.downloadName); note('In the print window, choose "Save as PDF". The file name is ready.'); return; }
+  const docx = await loadDocx();
+  saveBlob(await docx.Packer.toBlob(buildLetterDocx(docx, head, r.letter)), r.downloadName);
 }
 // Version links (data-dl="folder|v|format|name", or "main||format|") on the web.
 document.addEventListener('click', async (e) => {
@@ -476,7 +488,7 @@ function gate(kind, detail = '') {
 function ungate() { document.body.classList.remove('gated'); }
 
 window.DATA = {
-  door: DOOR, me, ready, api, huntEvents, deliver, makeFile, state, signIn, signOut,
+  door: DOOR, me, ready, api, huntEvents, deliver, deliverLetter, makeFile, state, signIn, signOut,
   syncNow: () => scheduleSync(0), cloud: () => cloud,
   // The web screens need the cloud; until then (signed out, loading, private) the sign-in screen stays up.
   isReady: () => DOOR === 'desktop' || !!cloud,

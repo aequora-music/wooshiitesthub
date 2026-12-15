@@ -251,3 +251,66 @@ export function buildDocx(docx, r) {
   });
   return doc;
 }
+
+// ---------- cover letter (Dec 15, 2026: asked for by the job seeker) ----------
+// The letter text is plain paragraphs (blank line between them) from the prep packet's "Cover letter" section, edited
+// by her and saved with the job's tailor draft. The files add her name and contact line from the job's resume version
+// and today's date; nothing else is added.
+export const letterParas = (text) => String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+export const letterDate = (d = new Date()) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+export function letterFileBase(name, company) {
+  const n = String(name || 'Cover').trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const c = String(company || '').replace(/\([^)]*\)/g, ' ').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  return `${n}_Cover_Letter${c ? `_${c}` : ''}`;
+}
+// Numbers, capitalized terms and tools in the letter that her resume doesn't show; the company and job title count
+// as known (the letter names them).
+export function letterCheck(text, sourceText, skills = [], known = '') {
+  const doc = { role: '', tools: [], summary: String(text || ''), experience: [], projects: [], skills: [], education: [], extras: [] };
+  return factsCheck(doc, `${sourceText}\n${known}`, skills).map((f) => ({ ...f, where: 'Cover letter' }));
+}
+export function renderLetterHTML(r, text, { date = letterDate() } = {}) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${esc(r.name)} - Cover letter</title>
+<style>${STYLE}
+  .letter p { margin: 0 0 11pt; line-height: 1.45; }
+  .letter .date { margin: 14pt 0 16pt; }
+</style></head>
+<body>
+<header>
+  <h1>${esc(r.name)}</h1>
+  <p class="contact">${r.contact.map(link).join(' &middot; ')}</p>
+</header>
+<div class="letter">
+<p class="date">${esc(date)}</p>
+${letterParas(text).map((p) => `<p>${md(p).replace(/\n/g, '<br>')}</p>`).join('\n')}
+</div>
+</body></html>`;
+}
+export function renderLetterText(r, text, { date = letterDate() } = {}) {
+  return `${r.name}\n${r.contact.map((c) => c.text).join(' · ')}\n\n${date}\n\n${letterParas(text).join('\n\n')}\n`;
+}
+export function buildLetterDocx(docx, r, text, { date = letterDate() } = {}) {
+  const { Document, Paragraph, TextRun, ExternalHyperlink, BorderStyle } = docx;
+  const FONT = 'Calibri';
+  const SIZE = 22;
+  const contactRuns = [];
+  r.contact.forEach((c, i) => {
+    if (i) contactRuns.push(new TextRun({ text: ' · ', font: FONT, size: 21, color: '3D3935' }));
+    contactRuns.push(c.href ? new ExternalHyperlink({ link: c.href, children: [new TextRun({ text: c.text, font: FONT, size: 21, color: '3D3935' })] })
+      : new TextRun({ text: c.text, font: FONT, size: 21, color: '3D3935' }));
+  });
+  const para = (p) => new Paragraph({ spacing: { after: 200, line: 300 },
+    children: p.split('\n').flatMap((line, i) => [...(i ? [new TextRun({ break: 1 })] : []),
+      ...line.split(/(\*\*.+?\*\*)/).filter(Boolean).map((t) => new TextRun({ text: t.replace(/^\*\*|\*\*$/g, ''), bold: t.startsWith('**'), font: FONT, size: SIZE }))]) });
+  return new Document({
+    creator: r.name, title: `${r.name} Cover letter`,
+    styles: { default: { document: { run: { font: FONT, size: SIZE } } } },
+    sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1080, bottom: 1080, left: 1224, right: 1224 } } }, children: [
+      new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: r.name, font: 'Georgia', size: 44, bold: true })] }),
+      new Paragraph({ spacing: { after: 240 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: ACCENT, space: 6 } }, children: contactRuns }),
+      new Paragraph({ spacing: { after: 280 }, children: [new TextRun({ text: date, font: FONT, size: SIZE })] }),
+      ...letterParas(text).map(para),
+    ] }],
+  });
+}

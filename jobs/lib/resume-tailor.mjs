@@ -409,5 +409,7 @@ export function parsePacket(md) {
     return from && to ? { from, to, why: why.trim() } : null;
   }).filter(Boolean);
   const gaps = sec('honest gaps').split('\n').filter((l) => /^\s*-\s+/.test(l)).map((l) => plain(l.replace(/^\s*-\s+/, '')).trim());
-  return { lead, skills: firstPara(sec('skills line')), summary: firstPara(sec('summary line')), rewrites, gaps };
+  // The cover letter draft (Dec 15, 2026): the section's paragraphs as written, without a trailing rule or note line.
+  const letter = sec('cover letter').split(/\n(?:---|\*\*\*)\s*(?:\n|$)/)[0].replace(/\n{3,}/g, '\n\n').trim();
+  return { lead, skills: firstPara(sec('skills line')), summary: firstPara(sec('summary line')), rewrites, gaps, letter };
 }

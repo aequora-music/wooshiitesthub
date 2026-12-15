@@ -346,6 +346,10 @@ div.t-show { padding-left: 0; display: grid; gap: 3px; }
 .t-add { border: 1px dashed var(--line); background: none; border-radius: 10px; padding: 4px 12px; cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 4px; }
 .t-add:hover { border-color: var(--pink); color: var(--pink-ink); }
 .t-export { margin-top: 18px; }
+.t-letter { margin-top: 18px; }
+.t-letter [hidden] { display: none !important; }
+.t-l-text { width: 100%; min-height: 320px; font: 15px/1.55 Georgia, "Times New Roman", serif; resize: vertical; }
+.t-l-bar { justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0 4px; }
 .t-vers { margin-top: 12px; display: grid; gap: 4px; }
 @media (min-width: 1420px) {
   .t-panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
