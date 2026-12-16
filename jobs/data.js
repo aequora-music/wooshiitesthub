@@ -408,6 +408,10 @@ async function runRequestedHunt(id) {
 // closes itself; the next sync takes the full postings to the web app. Without the extension nothing happens here.
 function autoFill() {
   if (DOOR !== 'desktop' || !document.documentElement.dataset.jfHelper) return false;
+  // Two desktop tabs can answer the same search; only the first starts the fill (one fill tab, one read per posting).
+  const last = Number(localStorage.getItem('jf-autofill-at')) || 0;
+  if (Date.now() - last < 10 * 60e3) return false;
+  localStorage.setItem('jf-autofill-at', String(Date.now()));
   window.postMessage({ jf: 'start-adzuna-fill' }, location.origin);
   note('Reading the Adzuna roles\' full postings in a background tab 📄');
   return true;
