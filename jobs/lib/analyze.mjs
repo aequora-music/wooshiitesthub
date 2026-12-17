@@ -1,5 +1,5 @@
 // Filter and score. Every drop keeps its reasons; every point keeps its source.
-import { makeLocator, californiaBar, abroadOnly } from './location.mjs';
+import { makeLocator, californiaBar, abroadOnly, overseasHours } from './location.mjs';
 
 // Does the posting require a security clearance the applicant already holds? She holds none (her resume lists none),
 // so such a role is out (Alex, Dec 5, 2026: "Yes, add filters"; DECISIONS #28). Returns the clause, or null.
@@ -553,6 +553,9 @@ export function makeAnalyzer(cfg) {
     // The title counts too ("Product Analyst - Remote, Latin America", Dec 8, 2026).
     a.abroad = abroadOnly(text) || abroadOnly(title);
     if (a.abroad) drop.push('job located outside the US');
+    // Work hours on a clock outside the US (Dec 17, 2026): a tag, not in the fit and not a section hold.
+    a.overseasHours = overseasHours(text);
+    if (a.overseasHours) tags.push(`overseas hours: ${a.overseasHours}`);
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
     if (a.staffing) tags.push('staffing agency');

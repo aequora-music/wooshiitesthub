@@ -140,6 +140,28 @@ export function abroadOnly(text) {
   return null;
 }
 
+// Work hours set in a time zone outside the US ("Monday – Friday from 11 am – 8 pm Singapore Standard Time",
+// Michelman, Dec 17, 2026). Alex, Dec 17: "Yes, add them" to flagging these. A tag on the card, not in the fit and
+// not a section hold. A zone (or region) right before "time", "time zone", "hours" or "shift", or a GMT/UTC
+// offset east of London. Plain GMT and UTC are left out: data postings name UTC timestamps. US zones aren't listed.
+// Returns the phrase, with an hour range from the same sentence when there is one ("11 am – 8 pm Singapore
+// Standard Time"), or null.
+const ABROAD_ZONE = 'singapore|sgt|india|indian|ist|manila|philippines?|pht|bst|uk|british|london|cet|cest|central european|eet|eastern european|western european|aest|aedt|australian eastern|australia|australian|sydney|melbourne|hong kong|hkt|china|beijing|shanghai|jst|japan|tokyo|kst|korea|seoul|dubai|gst|gulf|israel|nzst|nzdt|new zealand|apac|asia[- ]pacific|asia|asian|emea|europe|european';
+const ABROAD_HOURS = new RegExp(`\\b(?:${ABROAD_ZONE})\\b(?:[- ](?:standard|daylight|business|working|work|office))?[- ](?:time ?zones?|time|hours|shifts?)\\b|\\b(?:gmt|utc) ?\\+ ?(?:1[0-4]|[1-9])(?::?[0-5]\\d)?\\b`, 'i');
+const HOUR_RANGE = /\b\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s*(?:-|–|—|to)\s*\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?/i;
+// Or an hour range followed straight by the zone ("9:00 am to 6:00 pm IST").
+const RANGE_ZONE = new RegExp(`${HOUR_RANGE.source}\\s*\\(?(?:${ABROAD_ZONE})\\b(?:[- ](?:standard|daylight|business|working|work|office))?(?:[- ](?:time ?zones?|time|hours)\\b)?`, 'i');
+export function overseasHours(text) {
+  const t = String(text || '');
+  const r = RANGE_ZONE.exec(t);
+  if (r) return r[0].replace(/\s+/g, ' ').replace(/\(/, '').trim();
+  const m = ABROAD_HOURS.exec(t);
+  if (!m) return null;
+  const start = Math.max(t.lastIndexOf('.', m.index), t.lastIndexOf('\n', m.index)) + 1;
+  const range = HOUR_RANGE.exec(t.slice(start, m.index));
+  return `${range ? `${range[0].replace(/\s+/g, ' ')} ` : ''}${m[0].replace(/\s+/g, ' ')}`.trim();
+}
+
 export function workplaceFrom(locations, title, text) {
   const s = `${locations.join(' ')} ${title}`.toLowerCase();
   if (/\bhybrid\b/.test(s)) return 'hybrid';

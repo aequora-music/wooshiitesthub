@@ -42,6 +42,8 @@ const xf = (x) => `×${Number(x).toFixed(2)}`;
 // Reaches are graded (Dec 2): a "stretch: …" tag can sit on a role in Apply today or Strong, so it reads "reach: …".
 // The stored tag keeps its text (the engine, tagHelp and Grow match on it).
 const tagText = (t) => String(t).replace(/^stretch: /, 'reach: ');
+// Chip colour for a tag: red for staffing, pipeline and repost; amber for work hours on an overseas clock (Dec 17); lavender for reaches.
+const tagClass = (t) => (/staffing|pipeline|repost/.test(t) ? ' bad' : /^overseas hours/.test(t) ? ' warn' : String(t).startsWith('stretch') ? ' lav' : '');
 
 const api = (path, body) => window.DATA.api(path, body);
 const WEB = () => window.DATA?.door === 'web';
@@ -244,7 +246,7 @@ function chipsFor(j, firstRun) {
     ...j.matched.map((s) => `<span class="chip ok">${esc(s)}</span>`),
     ...j.adjacent.map((s) => `<span class="chip" title="via your degree; not a listed skill">${esc(s)} (degree)</span>`),
     ...j.gaps.map((s) => `<span class="chip gap" title="asked for; not on your resume">gap: ${esc(s)}</span>`),
-    ...j.tags.map((s) => `<span class="chip${/staffing|pipeline|repost/.test(s) ? ' bad' : s.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(s))}</span>`),
+    ...j.tags.map((s) => `<span class="chip${tagClass(s)}">${esc(tagText(s))}</span>`),
   ].join('');
 }
 function metaFor(j) {
@@ -541,6 +543,7 @@ function tagHelp(t, s) {
   // " (−4)" from her settings; nothing when the key is missing or 0 (settings saved before Dec 2's graded reaches).
   const pen = (key, extra = '') => (s.penalties?.[key] ? ` (−${s.penalties[key]}${extra})` : '');
   const M = [
+    [/^overseas hours/, 'The posting sets its work hours on a clock outside the US. Work out what they are in LA time before applying (Singapore 11 am–8 pm is about 7 pm–4 am in LA). Shown, not in the fit.'],
     [/^contract$/, `Contract or temporary role (−${s.penalties.contract}). Contract roles need at least $${s.contractMinHourly}/h.`],
     [/^remote, US eligibility/, "Remote, but the posting doesn't say US residents are eligible. Check before applying."],
     [/^snippet only/, 'Adzuna shares only 500 characters; open the posting for the full text.'],
@@ -685,7 +688,7 @@ function whyCards(j, s) {
       ${j.adjacent.length ? `<p><b>Covered by your degree</b> (not a listed skill):</p><div class="chips">${j.adjacent.map((x) => `<span class="chip lav">${esc(x)}</span>`).join('')}</div>` : ''}
       <p><b>Asked for, not on your resume:</b></p><div class="chips">${j.gaps.map((x) => `<span class="chip gap">${esc(x)}${j.gapSev?.[x] && sevName[j.gapSev[x]] ? ` <small>(${sevName[j.gapSev[x]]})</small>` : ''}</span>`).join('') || (isSnippet(j) ? '<span class="muted">unknown: only a snippet was read</span>' : '<span class="muted">no tool gaps found 🎉</span>')}</div>
       ${isSnippet(j) ? `<p><b>Not checked</b> (${isEst(j) ? "Adzuna's search can't tell" : 'only a snippet was read'}):</p><div class="chips">${(j.unchecked?.length ? j.unchecked : ['years asked', 'tools asked', 'skill gaps']).map((x) => `<span class="chip warn">${esc(x)}</span>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${/staffing|pipeline|repost/.test(x) ? ' bad' : x.startsWith('stretch') ? ' lav' : ''}">${esc(tagText(x))}</span><span>${esc(isHire(j) || isFit(j) ? tagHelp(x, s).replace(/ \([−+][0-9][^)]*\)/g, '') : tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
+    <div class="card"><h3>🏷️ Tags, in plain words</h3><div class="tag-list">${j.tags.map((x) => `<div><span class="chip${tagClass(x)}">${esc(tagText(x))}</span><span>${esc(isHire(j) || isFit(j) ? tagHelp(x, s).replace(/ \([−+][0-9][^)]*\)/g, '') : tagHelp(x, s))}</span></div>`).join('') || '<span class="muted">No tags: nothing unusual about this one.</span>'}</div></div>`;
 }
 
 // Tiny Markdown: headings, bold, italics, links, lists, tables, quotes.

@@ -989,6 +989,25 @@
    "pattern": "\\bedi\\b|electronic data interchange",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "JD Edwards (ERP)",
+   "pattern": "\\bjd ?edwards\\b|\\bj\\.d\\. edwards\\b|\\bjde\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "SSAS (SQL Server Analysis Services)",
+   "pattern": "\\bSSAS\\b|\\bAnalysis Services\\b",
+   "caseSensitive": true,
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "IBM DataPower (API gateway)",
+   "pattern": "\\bdata ?power\\b(?! ?bi\\b)",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [
