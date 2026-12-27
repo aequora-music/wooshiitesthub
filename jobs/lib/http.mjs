@@ -63,6 +63,17 @@ export function makeGetJSON({ headers: base = {}, perHost = 0, fetchImpl } = {})
 
 export const getJSON = makeGetJSON({ headers: { 'User-Agent': UA, Accept: 'application/json' } });
 
+// A server error (5xx) or timeout that outlasted getJSON's own retries: worth one more try later in the run. A rate
+// limit (429), a bot check or any other answer is not, and is never tried again.
+export const serverHiccup = (r) => !!r && !r.data && r.status === 0 && !r.challenge && !/HTTP 429/.test(r.error || '');
+export const SECOND_TRY_MS = 15000;
+// Search terms that hit one: wait once, then run each again from the page that failed. `run(term, page, true)` reads on.
+export async function secondTry(later, run, { waitMs = SECOND_TRY_MS } = {}) {
+  if (!later.length) return;
+  await sleep(waitMs);
+  for (const { term, page } of later.splice(0)) await run(term, page, true);
+}
+
 // Run fn over items with at most `limit` in flight.
 export async function pool(items, limit, fn) {
   const out = new Array(items.length);
