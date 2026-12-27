@@ -48,6 +48,16 @@ const REQ_HEAD = /\b(requirements?|required|minimum|basic qualifications|must[- 
 const PREF_LINE = /\b(prefer\w*|a (big |huge |major )?plus|nice[- ]to[- ]have|bonus|ideally|desirable|familiarity (with|in)|exposure to|helpful|advantageous|not required|is an asset)\b/i;
 const ALT_JOIN = /\bor\b|such as|e\.g\.|\blike\b|similar|equivalent|comparable|\bany\b|\betc\b|\//i;
 
+// A line can ask for one thing and prefer another ("CPA required; active status preferred", Dine Brands, Dec 27, 2026).
+// True when a short clause names the tool and then says "required", and nothing in that clause softens it. Not a degree
+// clause ("a degree in …, Machine Learning, … is required" names a field of study), and not a posting run into one line.
+const CLAUSE = /;|\.\s+|\s[–—]\s|,?\s+but\s+|(?<=\brequired\b)\s*,\s*/i;
+const requiredHere = (line, n) => line.split(CLAUSE).some((c) => {
+  if (c.length > 200 || PREF_LINE.test(c) || n.skipRe?.test(c) || /\b(degree|bachelor\S*|master\S*|diploma)\b/i.test(c)) return false;
+  const at = c.search(n.re);
+  return at >= 0 && /\brequired\b/i.test(c.slice(at));
+});
+
 export const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const safeRe = (p) => { try { return new RegExp(p, 'i'); } catch { return /$^/; } };
 
@@ -64,7 +74,8 @@ export function compileNodes(grow, cfgSkills = []) {
 }
 
 // Which gaps a posting names and how: { nodeId: 'R'|'P'|'A'|'M' }. Title and requirements lines are read one by one:
-// a "Preferred" / "Nice to have" heading or a "...is a plus" line makes it P; a line that offers a tool she has as the
+// a "Preferred" / "Nice to have" heading or a "...is a plus" line makes it P, unless the tool's own clause in that line
+// says required; a line that offers a tool she has as the
 // alternative ("Tableau, Looker or Power BI") makes it A; a mention outside the requirements is M. Strongest wins.
 export function jobNeeds(job, nodes, have) {
   const text = String(job?.text || '');
@@ -88,7 +99,7 @@ export function jobNeeds(job, nodes, have) {
     for (const n of hits) {
       if (i === 0) { put(n.id, 'R'); continue; }
       const alt = n.altKeys?.length && ALT_JOIN.test(line) && have.some((h) => n.altKeys.includes(h.key) && h.re.test(line));
-      put(n.id, alt ? 'A' : pref || PREF_LINE.test(line) ? 'P' : 'R');
+      put(n.id, alt ? 'A' : pref || (PREF_LINE.test(line) && !requiredHere(line, n)) ? 'P' : 'R');
     }
   }
   if (req.found) {

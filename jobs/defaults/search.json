@@ -1008,6 +1008,54 @@
    "pattern": "\\bdata ?power\\b(?! ?bi\\b)",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "ServiceNow",
+   "pattern": "\\bservice ?now\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Maximo / CMMS (maintenance systems)",
+   "pattern": "\\bmaximo\\b|\\bcmms\\b|computerized maintenance management",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Pharmacist license / Pharm.D.",
+   "pattern": "\\bpharm\\.? ?d\\b|pharmacist licen[sc]\\w*|licen[sc]ed pharmacist|doctor of pharmacy",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Programmatic ads (DSP / SSP)",
+   "pattern": "\\bthe trade desk\\b|\\bdv360\\b|(?:demand|supply)[- ]side platform|\\b(?:dsp|ssp)s? ?\\/ ?(?:dsp|ssp)s?\\b|(?:programmatic|advertis\\w*|\\bads?\\b)[^\\n]{0,120}\\b(?:dsp|ssp)s?\\b|\\b(?:dsp|ssp)s?\\b[^\\n]{0,120}(?:programmatic|advertis\\w*|\\bads?\\b)",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "HL7 / FHIR (health data standards)",
+   "pattern": "\\bhl7\\b|\\bfhir\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Mainframe / CICS",
+   "pattern": "\\bcics\\b|\\bmainframes?\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "Microsoft Dynamics (ERP and CRM)",
+   "pattern": "\\bdynamics (?:365|ax|gp|nav|crm)\\b|microsoft dynamics|\\bd365\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "CFA / FRM",
+   "pattern": "\\bcfa\\b|\\bfrm\\b|chartered financial analyst|financial risk manager",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [
