@@ -32,7 +32,10 @@ import { jobNeeds, compileNodes, haveSkills, classOf } from './skilltree-core.mj
 
 const WORDNUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const N = String.raw`(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)`;
-const YEARS_RE = new RegExp(String.raw`\b${N}\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*${N}\s*)?\+?\s*(?:years?|yrs?)(?:'|’)?`, 'gi');
+// "five (5) years", "Three (3+) years", "four (4) + years", "3 or more years" count too (Dec 27, 2026).
+const PAREN = String.raw`(?:\s*\(\s*\d{1,2}\s*\+?\s*\))?`;
+const YEARS_RE = new RegExp(String.raw`\b${N}${PAREN}\s*(?:\+|plus|or more)?\s*(?:(?:-|–|to)\s*${N}${PAREN}\s*)?(?:\+|plus|or more)?\s*(?:full\s+|-)?(?:years?|yrs?)(?:'|’)?`, 'gi');
+const HAS_YEARS = new RegExp(YEARS_RE.source, 'i');
 const PREF_RE = /\b(prefer\w*|nice[- ]to[- ]have|bonus|ideal\w*|a plus|desired|desirable|advantage)\b/i;
 const toN = (s) => (s == null ? null : WORDNUM[s.toLowerCase()] ?? Number(s));
 
@@ -50,7 +53,7 @@ export function parseYears(text) {
   let prefSection = false;
   for (const line of String(text || '').split('\n')) {
     const l = line.trim();
-    if (l.length <= 70 && !/\d\s*\+?\s*(years|yrs)/i.test(l)) {
+    if (l.length <= 70 && !HAS_YEARS.test(l)) {
       if (PREF_RE.test(l)) prefSection = true;
       else if (/requirement|qualification|must|minimum|basic|what you|you have|you bring|about you|who you are/i.test(l)) prefSection = false;
     }
@@ -60,8 +63,12 @@ export function parseYears(text) {
         const end = m.index + m[0].length;
         const after = s.slice(end, end + 90);
         const before = s.slice(Math.max(0, m.index - 60), m.index);
-        if (!/experience|exp\b|working|work in|in (a|an|the)? ?(data|analytics|analyst|business|role|similar|related|bi\b|sql|tableau|python|professional|industry|production)/i.test(after) && !/experience/i.test(before)) continue;
+        // A bullet that opens with "6+ years in analytical roles" asks for experience without the word; "we have 8+ years in
+        // business" is about the company (Dec 27, 2026).
+        const opens = m.index <= 30 && /\+|plus|or more/i.test(m[0]) && /^\s*(?:in|of|as|with)\b/i.test(after) && !/^\s*in (?:business|operation)\b/i.test(after) && !/\b(?:we|our|over|company)\b/i.test(s.slice(0, m.index));
+        if (!opens && !/experience|exp\b|working|work in|in (a|an|the)? ?(data|analytics|analyst|business|role|similar|related|bi\b|sql|tableau|python|professional|industry|production)/i.test(after) && !/experience/i.test(before)) continue;
         if (/\b(ago|old|service|tenure|anniversary|history|founded)\b/i.test(after.slice(0, 25))) continue;
+        if (/^\s*in business\s*(?:$|[.,;!]\s*(?:$|(?:we|our)\b))/i.test(after)) continue; // "With 8+ years in business, we …": the company
         const lo = toN(m[1]);
         if (lo == null || lo > 15) continue;
         const isPref = prefSection || PREF_RE.test(s.slice(0, m.index)) || PREF_RE.test(s.slice(end, end + 40));
