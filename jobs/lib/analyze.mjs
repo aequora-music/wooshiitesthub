@@ -48,6 +48,23 @@ export function sentences(text) {
 // A years phrase is "preferred" when it sits under a Preferred / Nice-to-have heading, or the
 // preference word comes before it or within 40 characters after it ("5+ years preferred"),
 // not when it qualifies something later in the sentence ("5+ years in a data role, preferably in SaaS").
+// A posting that arrives as one line runs its bullets together: "… experience - 5+ years of Excel … - 3+ years of …" (Amazon,
+// Dec 27, 2026). Each " - 5+ years" starts its own ask; "3 - 5+ years" stays one range. A Preferred heading before a
+// bullet still covers it and the ones after it, until a Basic / Required / Minimum heading.
+const RUN_ON = /(?<![\d+)]\s*)\s-\s(?=\d{1,2}\s*\+\s*(?:years?|yrs?)\b)/i;
+const PREF_END = /\b(prefer\w*|nice[- ]to[- ]haves?|bonus|desired)\b[^.;-]{0,24}$/i, REQ_END = /\b(basic|minimum|required)\b[^.;-]{0,24}$/i;
+function asks(line) {
+  const res = [];
+  for (const s of sentences(line)) {
+    let pref = false;
+    for (const part of s.split(RUN_ON)) {
+      res.push({ s: part, pref });
+      if (REQ_END.test(part)) pref = false; else if (PREF_END.test(part)) pref = true;
+    }
+  }
+  return res;
+}
+
 export function parseYears(text) {
   const req = [], pref = [];
   let prefSection = false;
@@ -57,7 +74,7 @@ export function parseYears(text) {
       if (PREF_RE.test(l)) prefSection = true;
       else if (/requirement|qualification|must|minimum|basic|what you|you have|you bring|about you|who you are/i.test(l)) prefSection = false;
     }
-    for (const s of sentences(l)) {
+    for (const { s, pref: headPref } of asks(l)) {
       const r = [], p = [];
       for (const m of s.matchAll(YEARS_RE)) {
         const end = m.index + m[0].length;
@@ -71,7 +88,7 @@ export function parseYears(text) {
         if (/^\s*in business\s*(?:$|[.,;!]\s*(?:$|(?:we|our)\b))/i.test(after)) continue; // "With 8+ years in business, we …": the company
         const lo = toN(m[1]);
         if (lo == null || lo > 15) continue;
-        const isPref = prefSection || PREF_RE.test(s.slice(0, m.index)) || PREF_RE.test(s.slice(end, end + 40));
+        const isPref = prefSection || headPref || PREF_RE.test(s.slice(0, m.index)) || PREF_RE.test(s.slice(end, end + 40));
         (isPref ? p : r).push({ n: lo, at: m.index, end });
       }
       // Two counts in one sentence: alternatives ("4+ years …, or 2+ years of IT experience") ask the smaller; joined

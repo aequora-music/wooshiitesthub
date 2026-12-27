@@ -1077,6 +1077,16 @@
    "pattern": "\\bdeltek\\b",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "MicroStrategy",
+   "pattern": "\\bmicro ?strategy\\b",
+   "weight": 0,
+   "has": true,
+   "alt": [
+    "Tableau",
+    "Power BI"
+   ]
   }
  ],
  "industries": [

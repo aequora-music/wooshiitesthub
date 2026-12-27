@@ -77,6 +77,6 @@ export function queueEntry(j, ev, cfg) {
     posted: j.postedAt ? j.postedAt.slice(0, 10) : `first seen ${j.firstSeen.slice(0, 10)}`, url: j.url, applyUrl: j.applyUrl, score: j.score.total, tier: j.tier,
     yearsAsked: j.a.years, matchedSkills: j.a.skills.matched, gapSkills: j.a.skills.gaps, tags: j.a.tags,
     requirements: matchRequirements(j.text, ev, cfg.skills),
-    postingText: j.text.slice(0, 6000),
+    postingText: j.text.slice(0, 12000), // 6,000 cut requirements off 5 of 32 postings on Dec 27, 2026
   };
 }
