@@ -165,6 +165,7 @@ export function overseasHours(text) {
 export function workplaceFrom(locations, title, text) {
   const s = `${locations.join(' ')} ${title}`.toLowerCase();
   if (/\bhybrid\b/.test(s)) return 'hybrid';
+  if (/\b(?:no|non|not)[- ]remote\b(?!-)/.test(s)) return 'onsite'; // "Data Analyst-No Remote" (Dec 27, 2026)
   if (/\bremote\b/.test(s)) return 'remote';
   if (/\b(on-?site|in[- ]office)\b/.test(s)) return 'onsite';
   const t = String(text || '').slice(0, 6000).toLowerCase();

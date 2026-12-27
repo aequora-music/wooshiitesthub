@@ -1062,6 +1062,21 @@
    "pattern": "\\bmunis\\b|\\btyler (?:munis|erp|technologies)\\b",
    "weight": 0,
    "has": true
+  },
+  {
+   "key": "C# / .NET",
+   "pattern": "\\bc#|(?<![\\w@])\\.net\\b|\\basp\\.net\\b",
+   "weight": 0,
+   "has": true,
+   "alt": [
+    "Python"
+   ]
+  },
+  {
+   "key": "Deltek (project ERP)",
+   "pattern": "\\bdeltek\\b",
+   "weight": 0,
+   "has": true
   }
  ],
  "industries": [
