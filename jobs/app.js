@@ -6,7 +6,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const enc = encodeURIComponent;
 const view = $('#view');
-const S = { saved: null, draft: null, errors: [], filters: { q: '', loc: '', pay: '0', sort: 'score', done: false, skip: false, gaps: [], gfull: false }, jobData: null };
+const S = { saved: null, draft: null, errors: [], filters: { q: '', track: '', loc: '', pay: '0', sort: 'score', done: false, skip: false, gaps: [], gfull: false }, jobData: null };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((x, k) => x[k], o); if (v === undefined) delete t[last]; else t[last] = v; };
@@ -165,7 +165,7 @@ async function home() {
   const d = S.draft;
   const hi = window.DATA?.me?.first;
   view.innerHTML = `<section class="hero"><h1>Hi${hi ? ` ${esc(hi)}` : ''} 🌸</h1>
-    <p class="lead">Fresh data analyst, data scientist and BI roles in LA, San Diego, Orange County and remote, read straight from employers' own job boards. Choose two things, then press the big button.</p></section>
+    <p class="lead">Fresh project and program management roles, plus data analyst and BI roles, in LA, San Diego, Orange County and remote, read straight from employers' own job boards. Choose two things, then press the big button.</p></section>
     <div class="card quick">
       <div><div class="field-label"><span>💰 Lowest pay you'd take</span><span class="val" data-out="payFloorAnnual" data-fmt="k">${F.k(d.payFloorAnnual)}</span></div>
         <input type="range" min="40000" max="200000" step="5000" value="${d.payFloorAnnual}" data-path="payFloorAnnual" data-kind="num" aria-label="Lowest pay">
@@ -237,6 +237,7 @@ function chipsFor(j, firstRun) {
     j.isNew && !firstRun ? '<span class="chip new">new</span>' : '',
     j.status !== 'new' ? `<span class="chip status">${STATUS_ICON[j.status] || ''} ${esc(j.status)}</span>` : '',
     j.manual ? `<span class="chip lav">➕ added by you${j.from ? ` · ${esc(j.from)}` : ''}</span>` : '',
+    j.family === 'pm' ? '<span class="chip" title="A project or program role: scored on the project asks, with her years of running projects">📋 project role</span>' : '',
     j.hasPacket ? '<span class="chip lav">📝 prep ready</span>' : '',
     isEst(j) ? '<span class="chip warn" title="Only a 500-character snippet was read; the fit is estimated from which of your skills and gaps Adzuna\'s search finds in the whole posting">🔎 fit estimated</span>'
       : isSnippet(j) ? '<span class="chip warn" title="Only a 500-character snippet was read: years, tools and gaps are unknown">📖 snippet only</span>' : '',
@@ -285,6 +286,7 @@ async function jobs(stamp) {
     ${addedLine(S.added)}
     <div class="filters">
       <input type="search" id="f-q" placeholder="Search title, company, skill…" value="${esc(f.q)}" aria-label="Search">
+      ${run.jobs.some((j) => j.family === 'pm') ? '<select id="f-track" aria-label="Kind of role"><option value="">Project and data roles</option><option value="pm">📋 Project and program only</option><option value="data">📊 Data and BI only</option></select>' : ''}
       <select id="f-loc" aria-label="Location"><option value="">All places</option><option value="near">Near her (LA, San Diego, OC)</option><option value="la">LA only</option><option value="sd">San Diego</option><option value="oc">Orange County</option><option value="remote">Remote</option></select>
       <select id="f-pay" aria-label="Pay"><option value="0">Any pay</option><option value="90000">Top pay ≥ $90k</option><option value="110000">Top pay ≥ $110k</option><option value="130000">Top pay ≥ $130k</option><option value="-1">Pay listed only</option></select>
       <select id="f-sort" aria-label="Sort">${run.scoreModel === 'fit' ? '<option value="score">Sort: near first, then fit</option><option value="fit">Sort: fit</option>' : '<option value="score">Sort: score</option><option value="chance">Sort: best odds (Chance)</option><option value="worth">Sort: most worth it (Worth)</option>'}<option value="age">Sort: newest</option><option value="pay">Sort: pay</option><option value="payoff">Sort: gap payoff</option></select>
@@ -297,8 +299,9 @@ async function jobs(stamp) {
     <div class="card"><div class="chips">${(run.dropCounts || []).map(([k, n]) => `<span class="chip">${esc(k)}: <b>${n}</b></span>`).join('')}</div></div>
     <h2>Sources this run</h2><div class="card small">${run.note ? `<div class="note" style="margin-bottom:8px">${esc(run.note)}</div>` : ''}${(run.sources || []).map((s) => `<div><b>${esc(s.name)}</b>: ${s.jobs} postings from ${s.boards} ${['adzuna', 'usajobs', 'himalayas', 'workday'].includes(s.name) ? 'calls' : 'boards'}${s.failures ? `, ${s.failures} failed` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</div>`).join('')}</div>
     ${run.adzunaUsed ? '<p class="small muted"><a href="https://www.adzuna.com" target="_blank" rel="noopener">Jobs by Adzuna</a></p>' : ''}${run.himalayasUsed || run.jobs.some((j) => j.source === 'himalayas') ? '<p class="small muted"><a href="https://himalayas.app" target="_blank" rel="noopener">Remote jobs from Himalayas</a></p>' : ''}`;
+  if ($('#f-track')) $('#f-track').value = f.track; else f.track = '';
   $('#f-loc').value = f.loc; $('#f-pay').value = f.pay; $('#f-sort').value = f.sort;
-  for (const id of ['q', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`).addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
+  for (const id of ['q', 'track', 'loc', 'pay', 'sort', 'done', 'skip']) $(`#f-${id}`)?.addEventListener('input', (e) => { f[id] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; renderList(); });
   bindGapFilter(f, renderList);
   renderList();
 }
@@ -312,6 +315,7 @@ function renderList() {
     if (!f.done && DONE.includes(j.status)) return false;
     if (!f.skip && j.status === 'skip') return false;
     if (q && !`${j.title} ${j.company} ${j.matched.join(' ')} ${j.industry} ${j.locText}`.toLowerCase().includes(q)) return false;
+    if (f.track && (j.family === 'pm') !== (f.track === 'pm')) return false;
     if (f.loc === 'near' && isRemote(j)) return false;
     if (f.loc === 'la' && !String(j.loc).startsWith('la')) return false;
     if (f.loc === 'sd' && j.loc !== 'sd') return false;
@@ -325,9 +329,10 @@ function renderList() {
   // Pay inside a section (Alex, Dec 4): pay midpoint (posted or Adzuna's estimate) in $10k steps, highest first; no pay last.
   const payStep = run.fit?.payStep ?? S.saved?.fit?.payStep ?? 10000;
   const payBand = (j) => (j.payMid == null || !payStep ? -1 : Math.floor(j.payMid / payStep));
+  const trackRank = (j) => (run.fit?.trackOrder ?? S.saved?.fit?.trackOrder ?? { pm: 0 })[j.family] ?? 1; // project roles first (Alex, Dec 27)
   const by = {
     // Fit runs: inside a section the roles are equals by fit category, so her place order comes first, then pay.
-    score: run.scoreModel === 'fit' ? (a, b) => (PLACE_ORDER[a.loc] ?? 9) - (PLACE_ORDER[b.loc] ?? 9) || payBand(b) - payBand(a) || fitDesc(a, b) : (a, b) => b.score - a.score,
+    score: run.scoreModel === 'fit' ? (a, b) => (PLACE_ORDER[a.loc] ?? 9) - (PLACE_ORDER[b.loc] ?? 9) || trackRank(a) - trackRank(b) || payBand(b) - payBand(a) || fitDesc(a, b) : (a, b) => b.score - a.score,
     fit: fitDesc, age: (a, b) => a.age - b.age, pay: (a, b) => b.payMax - a.payMax,
     // Old points runs have no Chance or Worth: they fall back to the score.
     chance: (a, b) => (b.chance ?? -1) - (a.chance ?? -1) || b.score - a.score, worth: (a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score,
@@ -547,7 +552,7 @@ function tagHelp(t, s) {
     [/^contract$/, `Contract or temporary role (−${s.penalties.contract}). Contract roles need at least $${s.contractMinHourly}/h.`],
     [/^remote, US eligibility/, "Remote, but the posting doesn't say US residents are eligible. Check before applying."],
     [/^snippet only/, 'Adzuna shares only 500 characters; open the posting for the full text.'],
-    [/^people-manager title/, "A manager title. Her brief leaves people-manager roles out, so it can't be Best or Good fit; it shows under Reach when the pay is high, else More."],
+    [/^people-manager title/, "A people-manager title (project and program managers don't count as one). Her brief leaves people-manager roles out, so it can't be Best or Good fit; it shows under Reach when the pay is high, else More."],
     [/^title outside the analyst family/, "Not an analyst, BI or data title. The fit counts only the data asks (SQL, Tableau and so on), not the job's own work, so a high fit goes to Read the posting first."],
     [/^estimated pay under/, `Adzuna estimates the pay under ${k}; the employer may pay more.`],
     [/^stretch: senior or lead title, years unknown/, `A senior or lead title that doesn't say how many years it wants${pen('senior')}.${s.scoreModel === 'fit' ? " A Senior, Sr or Lead title can't be Best or Good fit; it shows under Reach when the pay is high, else More." : ''}`],
@@ -839,6 +844,7 @@ function fitPrefs(d) {
     <div class="field-label"><span>Score with</span></div>${seg('scoreModel', [['fit', 'Fit (since Dec 3)'], ['hire', 'Chance × Worth (Dec 2)'], ['points', 'Old points model']])}
     <div class="grid2">
       ${f('Her years of experience', 'herYears', 'Instructor 2025–26, BI intern 2023, lab manager 2021–22 (Alex: 3).', 0, 40, 1)}
+      ${f('Her years on project and program roles', 'pm.herYears', 'Lab manager 2021–22, the role that ran a program. Alex to confirm.', 0, 40, 1)}
       ${f('A preferred line counts', 'weight.preferred', 'Required lines count 1.', 0, 1, 0.05)}
       ${f('Senior title with no years: counted as asking', 'seniorAssumedYears', 'An assumption, shown on the role.', 1, 20, 1)}
       ${f('Tools or methods needed for a fit', 'minSkillItems', 'Fewer, and the role goes to "Read the posting first".', 0, 10, 1)}

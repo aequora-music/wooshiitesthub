@@ -14,7 +14,7 @@ import { validateDoc, importResumeAsync } from './resume-import-core.mjs';
 import { slugify } from './text.mjs';
 import { runWebHunt, webStamp } from './hunt-web.mjs';
 import { validatePaste, pasteEntry, withPastedText } from './posting-text-core.mjs';
-import { jobSettings } from './analyze.mjs';
+import { jobSettings, onTrack } from './analyze.mjs';
 import { manualRole, fetchBoardPosting, checkInput, addedCounts } from './manual-core.mjs';
 import { hashOf, draftHashOf, docId, fromDocId, pack, unpack, newer, planSync, trackerRow, RUNS_TO_SYNC } from './sync-core.mjs';
 import { makeNeeds, validateGrow, emptyGrow, growSettings } from './skilltree-core.mjs';
@@ -382,7 +382,7 @@ export function makeCloud({ db, device = 'web', now = () => new Date(), getJSON,
       return {
         job: { ...job, text: j.text || '' }, packet, auto, legacy: false, people: peopleLinks(j.company, M.resume.has('main') ? fromDoc(mainDoc()) : null),
         resume: { folder, versions: versionsIn(folder), draft: !!folder && !!M.tailor.get(folder)?.draft },
-        highlight: cfg.skills.map((s) => ({ key: s.key, pattern: s.pattern, flags: s.caseSensitive ? 'g' : 'gi', has: s.has })),
+        highlight: cfg.skills.filter((s) => onTrack(s, j.family)).map((s) => ({ key: s.key, pattern: s.pattern, flags: s.caseSensitive ? 'g' : 'gi', has: s.has })),
         settings: jobSettings(cfg),
       };
     },

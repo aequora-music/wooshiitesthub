@@ -36,7 +36,7 @@ const N = String.raw`(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)`
 const PAREN = String.raw`(?:\s*\(\s*\d{1,2}\s*\+?\s*\))?`;
 const YEARS_RE = new RegExp(String.raw`\b${N}${PAREN}\s*(?:\+|plus|or more)?\s*(?:(?:-|–|to)\s*${N}${PAREN}\s*)?(?:\+|plus|or more)?\s*(?:full\s+|-)?(?:years?|yrs?)(?:'|’)?`, 'gi');
 const HAS_YEARS = new RegExp(YEARS_RE.source, 'i');
-const PREF_RE = /\b(prefer\w*|nice[- ]to[- ]have|bonus|ideal\w*|a plus|desired|desirable|advantage)\b/i;
+const PREF_RE = /\b(prefer\w*|nice[- ]to[- ]have|nice if you have|great if you|great to have|bonus|ideal\w*|a plus|desired|desirable|advantage)\b/i;
 const toN = (s) => (s == null ? null : WORDNUM[s.toLowerCase()] ?? Number(s));
 
 export function sentences(text) {
@@ -65,13 +65,75 @@ function asks(line) {
   return res;
 }
 
+// Adzuna often gives a whole posting as one line ("… Basic Qualifications - 3+ years … - Bachelor's … Preferred
+// Qualifications - …"), so headings and bullets were lost and a "(preferred)" softened the bullet after it (UCLA Health,
+// Dec 27, 2026). Long lines with at least 4 bullets run together go back to one bullet a line. Other lines stay as they are.
+const RUN_BULLET = /(?<![\d–-])\s+[-+•*·]\s+(?=[A-Z0-9"“])/g;
+const RUN_HEAD = /(?:^|\s+)((?:(?:basic|minimum|required|preferred|desired|additional) (?:qualifications|requirements|skills|experience)|(?:qualifications|requirements|skills|experience) (?:required|preferred)|(?:key )?(?:job )?responsibilities|qualifications|requirements|highly preferred|nice to have|bonus points if you have|here's what you(?:'ll| will)? need|what you(?:'ll| will)? need|a day in the life|about the team|benefits)(?::(?=\s)|(?=\s*\n• )))/gi;
+// "… is essential **Qualifications** - Bachelor's …": a heading in bold marks, whatever follows it.
+const BOLD_HEAD = /\s*\*\*\s*((?:(?:basic|minimum|required|preferred|desired|additional|key|job|position|your|our|the)\s+){0,2}(?:qualifications|requirements|skills|experience|responsibilities|description|summary|information|compensation|benefits|workplace|nice to have|education|what you(?:'|’)?(?:ll)? (?:need|bring|do)|who you are|about (?:you|us|the (?:role|team))|what we offer|why join us)\s*:?)\s*\*\*\s*:?\s*/gi;
+export function splitRunOn(text) {
+  const t = String(text || '');
+  if (!/[^\n]{600}/.test(t)) return t;
+  return t.split('\n').map((l) => {
+    if (l.length < 600 || (l.match(RUN_BULLET) || []).length < 4) return l;
+    return l.replace(RUN_BULLET, '\n• ').replace(BOLD_HEAD, '\n$1\n').replace(RUN_HEAD, '\n$1\n').replace(/\s+(A day in the life|About the team)\s+/g, '\n$1\n').replace(/\n\s*\n/g, '\n');
+  }).join('\n');
+}
+
+// Is this short line one of the asks rather than a section heading? "• Bachelor's degree preferred." used to open a
+// "preferred" section, so every ask after it counted as optional (Dec 27, 2026).
+// A heading is short, or a little longer when it ends in a colon ("Preferred Qualifications, Education, Licenses, Certifications, Experience, etc.:").
+const headSized = (l) => l.length <= 70 || (l.length <= 110 && l.endsWith(':'));
+export function itemLine(line) {
+  const l = String(line || '').trim();
+  if (/:$/.test(l)) return false;
+  if (/^[•*▪●◦\-–]/.test(l) || /[.;]$/.test(l) || /\b(degree|bachelor\S*|master\S*|diploma)\b/i.test(l)) return true;
+  return /\S\s+(highly |strongly )?(preferred|desired|desirable|a plus|plus)$/i.test(l) && !/^(skills|qualifications|experience|requirements|additional|other|education|knowledge)\b/i.test(l);
+}
+
+// Years asked in a line of work she has never been in ("3+ years of legal secretarial experience", "3+ years … within a
+// Medical Communications agency"), for project and program titles, where any trade can hide behind the title. Not when
+// project work is offered as the other choice ("5 years of engineering or project management experience"), nor preferred.
+const FIELD = '(legal|law firm|litigation|paralegal|medical communications|clinical (?:trials?|research|operations)|construction|real estate|architectur\\w+|(?:(?:civil|mechanical|electrical|software|systems|manufacturing|industrial) )?engineering|manufacturing|supply chain|automotive|aerospace|pharma\\w*|biotech\\w*|nursing|film|television|theatrical|animation|video games?)';
+const N_YEARS = String.raw`(\d{1,2})\+?(?:\s*(?:-|–|to)\s*\d{1,2})?\+?\s*(?:\(\d+\)\s*)?years?['’]?`;
+const FIELD_A = new RegExp(String.raw`${N_YEARS}\s+(?:of\s+)?(?:(?:relevant|related|progressive|professional|prior|direct|hands-on|full-time|proven|recent)\s+)*${FIELD}\b`, 'i');
+const FIELD_B = new RegExp(String.raw`${N_YEARS}[^.;\n]{0,90}?\b(?:in|within)\s+(?:(?:an?|the)\s+(?:[\w-]+\s+){0,2}${FIELD}\b|${FIELD}\s+(?:industry|agency|environment|setting|sector|field|firm|company)\b)`, 'i');
+// The same ask with no years: "Confirmed logistics or supply chain management experience" (GXO, Dec 27, 2026).
+const FIELD_C = new RegExp(String.raw`^[\s•*\-]*(?:(?:confirmed|proven|demonstrated|prior|previous|direct|relevant|hands-on|strong|extensive|solid)\s+)+(?:[\w-]+\s+(?:or|and)\s+)?${FIELD}(?:\s+\w+){0,2}\s+experience\b`, 'i');
+export function fieldYears(text) {
+  let prefSection = false, best = null;
+  for (const line of String(text || '').split('\n')) {
+    const l = line.trim();
+    if (headSized(l) && !HAS_YEARS.test(l) && !itemLine(l)) {
+      if (PREF_RE.test(l)) prefSection = true;
+      else if (/requirement|qualification|must|minimum|basic|what you|you have|you bring|about you|who you are/i.test(l)) prefSection = false;
+    }
+    if (prefSection) continue;
+    for (const s of l.split(/;|(?<=[a-z)])\.\s+/)) {
+      const m = s.match(FIELD_A) || s.match(FIELD_B);
+      if (!m) {
+        const c = s.length <= 140 && !PREF_RE.test(s) && !/\b(project|program)\b/i.test(s) && s.match(FIELD_C);
+        if (c && !best) best = { n: null, field: c[1].toLowerCase() };
+        continue;
+      }
+      const rest = s.slice(m.index + m[0].length, m.index + m[0].length + 90);
+      if (PREF_RE.test(m[0]) || PREF_RE.test(rest.slice(0, 40)) || /\bor\b[^.;]{0,60}\b(project|program|coordinat\w*|operations|administrat\w*|related|similar)\b/i.test(rest)) continue;
+      const n = Number(m[1]), field = (m[2] || m[3]).toLowerCase();
+      if (n >= 1 && n <= 15 && (!best || n > (best.n ?? 0))) best = { n, field };
+    }
+  }
+  return best;
+}
+
 export function parseYears(text) {
   const req = [], pref = [];
   let prefSection = false;
   for (const line of String(text || '').split('\n')) {
     const l = line.trim();
-    if (l.length <= 70 && !HAS_YEARS.test(l)) {
-      if (PREF_RE.test(l)) prefSection = true;
+    if (headSized(l) && !HAS_YEARS.test(l)) {
+      if (itemLine(l)) { /* an item, not a heading */ }
+      else if (PREF_RE.test(l)) prefSection = true;
       else if (/requirement|qualification|must|minimum|basic|what you|you have|you bring|about you|who you are/i.test(l)) prefSection = false;
     }
     for (const { s, pref: headPref } of asks(l)) {
@@ -86,6 +148,9 @@ export function parseYears(text) {
         if (!opens && !/experience|exp\b|working|work in|in (a|an|the)? ?(data|analytics|analyst|business|role|similar|related|bi\b|sql|tableau|python|professional|industry|production)/i.test(after) && !/experience/i.test(before)) continue;
         if (/\b(ago|old|service|tenure|anniversary|history|founded)\b/i.test(after.slice(0, 25))) continue;
         if (/^\s*in business\s*(?:$|[.,;!]\s*(?:$|(?:we|our)\b))/i.test(after)) continue; // "With 8+ years in business, we …": the company
+        // "Our senior consultants average 15+ years of industry experience": the company again; "our ideal candidate has 5+" is the ask.
+        const lead = s.slice(0, m.index);
+        if (/\bour\b[^.]{0,60}\b(average|averages|bring|brings|combine|combined|have|has|with)\b[^.]{0,20}$/i.test(lead) && !/\b(candidate|applicant|hire|teammate|you)\b/i.test(lead)) continue;
         const lo = toN(m[1]);
         if (lo == null || lo > 15) continue;
         const isPref = prefSection || headPref || PREF_RE.test(s.slice(0, m.index)) || PREF_RE.test(s.slice(end, end + 40));
@@ -111,8 +176,9 @@ export function parseMasters(text) {
   let prefSection = false;
   for (const line of String(text || '').split('\n')) {
     const l = line.trim();
-    if (l.length <= 70 && !MASTERS.test(l)) {
-      if (PREF_RE.test(l)) prefSection = true;
+    if (headSized(l) && !MASTERS.test(l)) {
+      if (itemLine(l)) { /* an item, not a heading */ }
+      else if (PREF_RE.test(l)) prefSection = true;
       else if (/requirement|qualification|must|minimum|basic|what you|you have|about you/i.test(l)) prefSection = false;
     }
     for (const s of sentences(l)) {
@@ -137,14 +203,25 @@ export function parsePhD(text) {
 
 // "Required qualifications / skills / experience" added Dec 2: without it a posting's requirements section started at
 // its "Preferred qualifications" heading (Thunkable), so required tools read as mere mentions.
-const REQ_HEAD = /^(#+\s*)?(requirements|qualifications|required (qualifications|skills|experience)|minimum (requirements|skills)|minimum qualifications|basic qualifications|preferred qualifications|what you('| wi)?ll (bring|need)|what you bring|what we('re| are) looking for|who you are|you have|you might be|about you|skills( and experience)?|must[- ]haves?|nice[- ]to[- ]haves?|experience|your background|you bring|you('ll)? have)\b/i;
+// Dec 27, 2026: curly apostrophes and the everyday headings below were missed (204 of 583 saved postings had no requirements part).
+const REQ_HEAD = /^(#+\s*)?(requirements|qualifications|required (qualifications|skills|experience)|minimum (requirements|skills)|minimum qualifications|basic qualifications|preferred qualifications|what you(['’]| wi)?ll (bring|need)|what you (bring|need(?! to know))|wh(at|o) we(['’]re| are) looking for|who you are|you have|you might be|about you|skills( and experience)?|must[- ]haves?|nice[- ]to[- ]haves?|experience|your background|you bring|you(['’]ll)? (have|bring)|(job|role|position|key|general|basic|mandatory|job[- ]specific minimum|desired|required) ((technical|education|interpersonal|competencies|qualifications|requirements|skills|and|&) )*(requirements|qualifications|skills|competencies|experience|education)|education(,? (and|&)|\/|,)( work)? ?experience|knowledge(,| and| &) skills|(to thrive in this role|you (might|may|will|['’]ll) (thrive|be a (good|great|strong) fit)))\b/i;
+// "Nice to have" can't be where the requirements start; without another heading the whole posting is read.
+const NICE_HEAD = /^(#+\s*)?(nice[- ]to[- ]haves?|nice if you have|preferred|desired|bonus)\b/i;
 const END_HEAD = /^(#+\s*)?(benefits|perks|compensation|pay (range|transparency)|salary|base pay|the (base|annual|hiring)|about (us|the company|[A-Z])|equal (employment|opportunity)|what we offer|why (join|work)|our (benefits|commitment)|we offer|life at)\b/i;
 
 // Requirement section text if found (else the whole text).
-export function requirementsText(text) {
-  const lines = String(text || '').split('\n');
+export function requirementsText(raw) {
+  const text = splitRunOn(raw);
+  const lines = text.split('\n');
   let start = -1;
-  for (let i = 0; i < lines.length; i++) if (REQ_HEAD.test(lines[i].trim()) && lines[i].trim().length < 90) { start = i; break; }
+  let nice = false; // past a "Nice to have" heading, a long line is one of its items, not a new heading
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (l.length >= 90 || !REQ_HEAD.test(l)) continue;
+    if (NICE_HEAD.test(l)) { nice = true; continue; }
+    if (l.length > 45 && (nice || /^you['’]ll have\b/i.test(l)) && !l.endsWith(':')) continue;
+    start = i; break;
+  }
   if (start < 0) return { text: String(text || ''), found: false };
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) if (END_HEAD.test(lines[i].trim()) && lines[i].trim().length < 90) { end = i; break; }
@@ -162,7 +239,10 @@ export function roleText(text) {
   if (start < 0) return { text: String(text || ''), found: false };
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) { const l = lines[i].trim(); if (l.length < 90 && END_HEAD.test(l) && !/^(#+\s*)?about (the role|you|this role)/i.test(l)) { end = i; break; } }
-  return { text: lines.slice(start, end).join('\n'), found: true };
+  const role = lines.slice(start, end).join('\n');
+  // Benefits listed between the duties and the requirements ended the reading too early (Dec 27, 2026).
+  const req = requirementsText(text);
+  return { text: req.found && !role.includes(req.text.slice(0, 200)) ? role + '\n' + req.text : role, found: true };
 }
 
 // Points each reach costs when settings don't say (settings saved before Dec 2 lack these keys).
@@ -175,20 +255,27 @@ export const REACH_STRETCH_MIN = 8;
 // A sentence that also accepts a bachelor's (or "equivalent experience") asks for no higher degree, unless it
 // says the higher one is preferred ("Bachelor's required, Master's preferred"). "Master's or PhD" = master's required.
 const PHD = /\bph\.?\s?d\b|doctorate|doctoral/i;
-const BACHELOR = /\b(bachelor'?s?|b\.?s\.?|b\.?a\.?|ba\/bs|bs\/ba|undergraduate|equivalent|4-year degree|four-year degree)\b/i;
+const BACHELOR = /\b(bachelor'?s?|b\.?s\.?|b\.?a\.?|ba\/bs|bs\/ba|undergraduate|equivalent(?! in (?!experience|work|practical))|4-year degree|four-year degree)\b/i; // "Master's degree or equivalent in social work" is still a master's
 export function parseDegree(text) {
   const out = { masters: null, phd: null };
   const set = (k, v) => { if (v === 'required' || !out[k]) out[k] = v; };
   let prefSection = false;
-  for (const line of String(text || '').split('\n')) {
-    const l = line.trim();
-    if (l.length <= 70 && !MASTERS.test(l) && !PHD.test(l)) {
-      if (PREF_RE.test(l)) prefSection = true;
+  const all = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  for (const [i, l] of all.entries()) {
+    // "Master's and 4+ years" / "OR" / "Bachelor's and 6+ years" on their own lines (Gilead): choices, not an ask.
+    const choice = /^(?:and\/)?or\b[;:,.]?$/i.test(all[i + 1] || '') || /,?\s+or[;:,]?$/i.test(l);
+    if (headSized(l) && !MASTERS.test(l) && !PHD.test(l)) {
+      if (itemLine(l)) { /* an item, not a heading */ }
+      else if (PREF_RE.test(l)) prefSection = true;
       else if (/requirement|qualification|must|minimum|basic|what you|you have|about you/i.test(l)) prefSection = false;
     }
+    let prev = '';
     for (const s of sentences(l)) {
-      const ms = MASTERS.test(s), phd = PHD.test(s);
-      if (!ms && !phd) continue;
+      const ms = MASTERS.test(s), phd = PHD.test(s.replace(/\b(?:MD|M\.D\.|DO|RN|MPH),\s*Ph\.?\s?D\.?/g, '')); // "Mustafa Sahin, MD, PhD" is a person
+      // "Bachelor's … with 3 years; or a Master's … with 1 year" (JPL): the other choice, not an ask.
+      const other = /^(?:and\/)?or\b/i.test(s) && BACHELOR.test(prev);
+      prev = s;
+      if ((!ms && !phd) || other || (choice && !PREF_RE.test(s))) continue;
       const pref = prefSection || PREF_RE.test(s);
       if (BACHELOR.test(s)) {
         if (!pref) continue;
@@ -276,6 +363,13 @@ export function hireSettings(cfg) {
 // (minimum qualifications first, then fixed categories: 90 / 80 / 70 in the published agency examples).
 export const FIT = {
   herYears: 3, // her claimable years (instructor 2025-26, BI intern 2023, lab manager 2021-22): Alex confirmed 3 (DECISIONS #18)
+  // The project and program track (Alex, Dec 27, 2026: "focus more on finding roles in project management"). Its years are
+  // counted apart: Research Lab Manager (2021-2022) is the one dated role that ran a program. For Alex to confirm.
+  // minItems: project postings say "timelines" everywhere, so one match proves little; a fit there needs this many
+  // checkable asks (skills, gaps or years), or the role goes to "Read the posting first".
+  pm: { herYears: 2, minItems: 2 },
+  // Listing order between tracks inside one place: lowest first, a family not named here counts 1.
+  trackOrder: { pm: 0 },
   weight: { required: 1, preferred: 0.5 }, // a preferred item counts half: the one number here that is a choice, not a count
   // A senior, lead or manager title that states no years is counted as asking this many (an assumption, shown on the role).
   seniorAssumedYears: 5,
@@ -287,7 +381,7 @@ export const FIT = {
   // DECISIONS #33). The years still count in the fit as her share of the years asked.
   gateYears: 5,
   // Catalog keys that are credentials (a license or certificate, not a tool): required ones keep a role out of Best and Good fit.
-  credentials: ['CPA', 'PMP', 'Six Sigma'],
+  credentials: ['CPA', 'PMP', 'Six Sigma', 'professional license (LCSW, RN, PE, attorney)', 'clinical trials'],
   // A narrower skill of hers counts once with its parent when both are named (MySQL is SQL; Power Query and VBA are Excel).
   mergeInto: { MySQL: 'SQL', 'Power Query': 'Excel', VBA: 'Excel', 'scikit-learn': 'Python' },
   // Soft or office skills of hers that the gap catalog has no counterpart for: counting them only when she has them
@@ -328,13 +422,14 @@ export function fitSettings(cfg) {
   return out;
 }
 // Listing order inside a section on fit runs: place, then pay step, then fit, then newest. Browser-safe; the app has its own copy.
-export function fitOrder(placeOrder = FIT.placeOrder, payStep = FIT.payStep) {
+export function fitOrder(placeOrder = FIT.placeOrder, payStep = FIT.payStep, trackOrder = FIT.trackOrder) {
+  const k = (j) => trackOrder?.[j.family ?? j.a?.family] ?? 1;
   const p = (j) => placeOrder[j.loc ?? j.a?.loc] ?? 9;
   const s = (j) => (typeof j.score === 'number' ? j.score : j.score?.total ?? -1);
   const age = (j) => j.age ?? j.a?.ageHours ?? 0;
   // App jobs carry payMid; hunt jobs carry it on the score.
   const pay = (j) => { const m = j.payMid ?? j.score?.payMid ?? null; return m == null || !payStep ? -1 : Math.floor(m / payStep); };
-  return (a, b) => p(a) - p(b) || pay(b) - pay(a) || s(b) - s(a) || age(a) - age(b);
+  return (a, b) => p(a) - p(b) || k(a) - k(b) || pay(b) - pay(a) || s(b) - s(a) || age(a) - age(b);
 }
 
 // "fit" unless the settings ask for the Dec 2 hire model or the old points model.
@@ -358,7 +453,20 @@ const familyOf = (g, title, H) => {
   if (!g.needsBI) return 'data';
   return new RegExp(H.analyticsTitle, 'i').test(title) ? 'data' : 'adjacent';
 };
-export const FAMILY_LABEL = { data: 'analyst, BI or data title (her family)', adjacent: 'adjacent title', other: 'title outside the analyst family' };
+// A skill or gap marked `track: "pm"` in the settings (budgets, vendors, timelines…) is an ask only on that track: a data
+// posting that mentions a budget isn't asking her to run one.
+// A line that opens with the week's hours, under 30 ("• 6 hours weekly"): a part-time or volunteer post whatever its label says.
+export const fewHours = (text) => /^[\s•*\-]*(?:[1-9]|[12]\d)(?:\s*(?:-|–|to)\s*(?:[1-9]|[12]\d))?\s*(?:hours|hrs)\s*(?:weekly|(?:\/|per|a|each)\s*(?:week|wk))\b/im.test(String(text || ''))
+  || /\(part[- ]time work\b|\bthis is an? (?:\w+ )?part[- ]time\b/i.test(String(text || ''));
+// `track: "data"` is the other way round: an ask on every title but a project one ("forecasting" there is a budget forecast).
+// "Ability to travel up to 85%", "50% domestic travel", "Travel: 20-25%": the largest share named, from 25% up.
+export function travelShare(text) {
+  let best = 0;
+  for (const m of String(text || '').matchAll(/\btravel\w*\b[^.\n%$]{0,60}?(\d{1,3})\s?%|(?<![\d$])(\d{1,3})\s?%\s+(?:\w+\s+){0,3}travel/gi)) { const n = Number(m[1] || m[2]); if (n >= 25 && n <= 100 && n > best) best = n; }
+  return best || null;
+}
+export const onTrack = (s, family) => !s.track || (s.track === 'data' ? family !== 'pm' : s.track === family);
+export const FAMILY_LABEL = { pm: 'project or program title', data: 'analyst, BI or data title (her family)', adjacent: 'adjacent title', other: 'title outside the analyst family' };
 const fx = (x) => Math.round(x * 1000) / 1000;
 const DATA_WORDS = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
 
@@ -375,6 +483,10 @@ export function makeAnalyzer(cfg) {
   const inModel = (x) => !x.disabled && (!x.model || x.model === gen);
   const groups = cfg.titleGroups.filter(inModel).map((g) => ({ ...g, re: re(g.pattern) }));
   const outs = cfg.titleOut.filter(inModel).map((o) => ({ ...o, re: re(o.pattern) }));
+  // Project roles in a trade she has no background in (construction): the title says so, or the posting uses enough of its words.
+  const pmOuts = (cfg.pmOut || []).filter((o) => !o.disabled).map((o) => ({ ...o, titleRe: re(o.title), textRe: re(o.text, 'gi') }));
+  const pmOutReasons = (job, snippet) => pmOuts.filter((o) => o.titleRe.test(job.title || '')
+    || new Set((String(job.text || '').match(o.textRe) || []).map((x) => x.toLowerCase())).size + (o.titleRe.test(job.department || '') ? 1 : 0) >= (snippet ? 2 : o.min ?? 3)).map((o) => o.reason);
   const descOuts = (cfg.descriptionOut || []).map((o) => ({ ...o, re: re(o.pattern) }));
   const skillList = cfg.skills.filter((s) => !s.model || s.model === gen);
   const skills = skillList.map((s) => ({ ...s, re: re(s.pattern, s.caseSensitive ? '' : 'i') }));
@@ -401,7 +513,7 @@ export function makeAnalyzer(cfg) {
   const have = wide ? haveSkills(cfg.skills) : [];
   // Fit model: her skills (and the one her degree covers) as nodes for the same line reader, so what she has is
   // classed required / preferred exactly the way gaps are.
-  const metNodes = model === 'fit' ? skills.filter((s) => s.has === true || s.has === 'adjacent').map((s) => ({ id: s.key, key: s.key, re: s.re, owned: false, adjacent: s.has === 'adjacent' })) : [];
+  const metNodes = model === 'fit' ? skills.filter((s) => s.has === true || s.has === 'adjacent').map((s) => ({ id: s.key, key: s.key, re: s.re, owned: false, adjacent: s.has === 'adjacent', track: s.track })) : [];
   const leadRe = re(H.leadPattern), managerRe = re(H.managerPattern);
   const levelRe = re(FT.levelPattern);
   const CORE = ['SQL', 'Tableau', 'Power BI', 'BigQuery', 'Python', 'R'];
@@ -410,9 +522,10 @@ export function makeAnalyzer(cfg) {
   // `wide` outs (other professions, for the wider gate) leave analyst / BI / data titles alone ("Clinical Data Analyst" stays).
   const outReasons = (title, fam) => outs.filter((o) => !(o.wide && fam === 'data') && o.re.test(title)).map((o) => o.reason);
 
-  function skillMatch(text, reqText) {
+  function skillMatch(text, reqText, family) {
     const matched = [], adjacent = [], gaps = [];
     for (const s of skills) {
+      if (!onTrack(s, family)) continue;
       if (s.has === true && s.re.test(text)) matched.push(s.key);
       else if (s.has === 'adjacent' && s.re.test(text)) adjacent.push(s.key);
       else if (s.has === false && s.re.test(reqText)) gaps.push(s.key);
@@ -433,7 +546,7 @@ export function makeAnalyzer(cfg) {
     if (model === 'points') return DATA_WORDS.test(title);
     const fam = familyOf(titleGroup(title), title, H);
     if (outReasons(title, fam).length) return false;
-    if (fam === 'data') return true;
+    if (fam === 'data' || fam === 'pm') return true;
     // A snippet shows neither the level nor the work, so only an adjacent title (ops, business, marketing… analyst,
     // associate, coordinator, specialist) found by an Adzuna skills search gets in on one.
     if (job.truncated && (job.text || '').length < 1500) return fam === 'adjacent' && !!job.foundBy;
@@ -443,7 +556,9 @@ export function makeAnalyzer(cfg) {
   }
 
   // Returns the analysis object; `drop` holds reasons (empty = kept).
-  function analyze(job, now = Date.now()) {
+  function analyze(raw, now = Date.now()) {
+    // "Master\u2019s degree required" with a curly apostrophe is the same ask as "Master's" (Dec 27, 2026).
+    const job = { ...raw, text: splitRunOn(raw.text).replace(/[\u2018\u2019]/g, "'") };
     const title = job.title || '';
     const text = job.text || '';
     const both = `${title}\n${text}`;
@@ -458,7 +573,7 @@ export function makeAnalyzer(cfg) {
     a.titleMatched = !!a.group && !drop.some((r) => r === 'AI training gig platform');
 
     if (job.employment === 'intern') drop.push('fellowship, internship or program');
-    if (job.employment === 'part-time') drop.push('part-time or volunteer');
+    if (job.employment === 'part-time' || fewHours(text)) drop.push('part-time or volunteer');
     if (job.employment === 'contract' || /\bcontract(or)?\b|\btemp(orary)?\b/i.test(title)) tags.push('contract');
 
     a.loc = loc.classify(job.locations || [], job.workplace, text);
@@ -525,7 +640,7 @@ export function makeAnalyzer(cfg) {
 
     const req = requirementsText(text);
     a.reqFound = req.found;
-    a.skills = skillMatch(both, `${title}\n${req.text}`);
+    a.skills = skillMatch(both, `${title}\n${req.text}`, a.family);
     // Modeling-heavy: several distinct ML / experimentation methods in the requirements.
     a.modeling = modelingTerms.filter((m) => m.test(req.found ? req.text : text)).length;
     a.modelingHeavy = a.modeling >= cfg.modelingHeavyMin;
@@ -548,7 +663,8 @@ export function makeAnalyzer(cfg) {
       // The title gate, rule 2 (needsBI folds into it): a title outside the analyst / BI / data family must name
       // enough of her core skills (gatePasses). Rule 3: a manager title asking more than her years + 1 is out.
       a.gate = gateHits(title, roleText(text).text);
-      if (a.family !== 'data') {
+      if (a.family === 'pm') drop.push(...pmOutReasons(job, a.snippet));
+      else if (a.family !== 'data') {
         if (a.snippet) {
           if (a.family === 'adjacent' && job.foundBy) a.gateNote = `Adzuna's skills search found "${job.foundBy}" in the full posting`;
           else drop.push("title outside the analyst family, and a snippet can't show her skills");
@@ -556,7 +672,8 @@ export function makeAnalyzer(cfg) {
         else if (!gatePasses(a.gate)) drop.push(`title outside the analyst family naming ${a.gate.length ? a.gate.join(', ') : 'none'} of her core skills (needs ${gateNeed()})`);
       }
       if (a.noCoreTool && a.family === 'data') tags.push('no SQL, BI tool or Python named');
-      a.manager = managerRe.test(title);
+      // A project or program manager runs the work, not a team, so the people-manager rules don't apply to that track.
+      a.manager = managerRe.test(title) && a.family !== 'pm';
       // Fit model section holds (Dec 4, 2026; DECISIONS #24), shown as tags; tier() applies them. Not score factors.
       if (model === 'fit' && a.manager) tags.push('people-manager title: not Best or Good fit');
       // Senior, Sr or Lead (not level III: BRIEF lists Data Analyst III as a target). Alex, Dec 4: out of Best and Good
@@ -582,6 +699,9 @@ export function makeAnalyzer(cfg) {
     if (a.overseasHours) tags.push(`overseas hours: ${a.overseasHours}`);
 
     a.staffing = staffing.test(job.company) || /\b(on behalf of our client|our client is (seeking|looking)|our client,)\b/i.test(text);
+    // A quarter of the time or more on the road: worth knowing before she applies. It doesn't change the score.
+    const trips = travelShare(text);
+    if (trips) tags.push(`travel up to ${trips}%`);
     if (a.staffing) tags.push('staffing agency');
     a.ghost = ghost.test(both);
     if (a.ghost) tags.push('pipeline or evergreen wording');
@@ -643,7 +763,7 @@ export function makeAnalyzer(cfg) {
     // Gaps (full posting only), read line by line the way Grow reads them: required, next to a tool she has, preferred.
     a.gapSev = {};
     if (!snip && job.text) {
-      const needs = jobNeeds(job, gapNodes, have) || {};
+      const needs = jobNeeds(job, gapNodes.filter((n) => onTrack(n, a.family)), have) || {};
       const order = { R: 0, A: 1, P: 2, M: 3 };
       for (const [id, sev] of Object.entries(needs).sort((x, y) => order[x[1]] - order[y[1]])) {
         const n = gapById.get(id);
@@ -712,6 +832,12 @@ export function makeAnalyzer(cfg) {
   // ---------- fit model: the share of what the posting asks that she has ----------
   // Items { side: 'fit', key, label, req: 'required' | 'preferred', w, met (0-1) }; a gap item also carries gap (its
   // id), sev and tree, the same fields Grow reads on the hire model. Full posting only: a snippet has no fit.
+  // Her years on a role's own track, and the words for it.
+  const herYearsFor = (a) => (a.family === 'pm' ? { n: FT.pm?.herYears ?? FT.herYears, of: ' in project or program work' } : { n: FT.herYears, of: '' });
+  // A project or program manager title with no years stated: of 127 such postings that did say (LA and remote, Dec 27, 2026), the
+  // middle one asked 5, the same number the senior and people-manager rule assumes. Associate, assistant and coordinator titles aren't counted so.
+  const PM_LEVEL = /\b(manager|mgr|scrum master)\b/i, PM_ENTRY = /\b(associate|assistant|asst|junior|jr|coordinator|specialist|analyst|administrator|entry[- ]level)\b/i;
+  const pmMid = (a, title) => a.family === 'pm' && PM_LEVEL.test(title) && !PM_ENTRY.test(title);
   const BACHELOR_ASK = /\b(bachelor'?s?|b\.\s?[as]\.|b[as]\/b[as]|undergraduate degree|(4|four)[- ]year degree|degree in)\b/i;
   function fitScore(job, a, req) {
     const items = [];
@@ -725,7 +851,7 @@ export function makeAnalyzer(cfg) {
       // preferred; a mention outside the requirements is not an ask. A narrower skill counts once with its parent.
       const rank = { R: 2, P: 1 };
       const hers = {};
-      for (const [k, sev] of Object.entries(jobNeeds(job, metNodes, []) || {})) {
+      for (const [k, sev] of Object.entries(jobNeeds(job, metNodes.filter((n) => onTrack(n, a.family)), []) || {})) {
         if (sev === 'M') continue;
         const key = FT.mergeInto[k] || k;
         if (!hers[key] || rank[sev] > rank[hers[key]]) hers[key] = sev;
@@ -736,7 +862,7 @@ export function makeAnalyzer(cfg) {
         add('has', `${key}${adj ? ' (her Data Science degree covers it)' : ''}`, sev === 'P' ? 'preferred' : 'required', 1, { skill: key });
       }
       // What she doesn't have, from the same gap catalog the hire model and Grow use.
-      for (const [id, sev] of Object.entries(jobNeeds(job, gapNodes, have) || {})) {
+      for (const [id, sev] of Object.entries(jobNeeds(job, gapNodes.filter((n) => onTrack(n, a.family)), have) || {})) {
         const n = gapById.get(id);
         const name = n.cfgKey || n.name;
         a.gapSev[name] = sev;
@@ -752,14 +878,20 @@ export function makeAnalyzer(cfg) {
       // Experience: the share of the asked years she has (3 of 4 = 0.75). A senior, lead or manager title with no
       // years stated counts as asking seniorAssumedYears, labelled as an assumption.
       const yrs = (n) => `${n}+ year${n === 1 ? '' : 's'}`;
-      if (a.years != null) {
-        add('years', a.years <= FT.herYears ? `asks ${yrs(a.years)}: she has ${FT.herYears}` : `asks ${yrs(a.years)}: she has ${FT.herYears} (${FT.herYears} of ${a.years})`, 'required', Math.min(1, FT.herYears / a.years));
+      const hers2 = herYearsFor(a);
+      const fy = a.family === 'pm' ? fieldYears(req.found ? req.text : job.text) : null;
+      if (fy) {
+        const ask = fy.n ? `${yrs(fy.n)} in ${fy.field}` : `${fy.field} experience`;
+        add('years', `asks ${ask}: none on her resume`, 'required', 0);
+        a.fitGate.push(ask);
+      } else if (a.years != null) {
+        add('years', a.years <= hers2.n ? `asks ${yrs(a.years)}: she has ${hers2.n}${hers2.of}` : `asks ${yrs(a.years)}: she has ${hers2.n}${hers2.of} (${hers2.n} of ${a.years})`, 'required', Math.min(1, hers2.n / a.years));
         if (FT.gateYears != null && a.years >= FT.gateYears) a.fitGate.push(yrs(a.years));
-      } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title)) {
-        add('years', `${a.manager ? 'manager' : 'senior or lead'} title, no years stated: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${FT.herYears})`, 'required', Math.min(1, FT.herYears / FT.seniorAssumedYears), { assumed: true });
+      } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title) || pmMid(a, title)) {
+        add('years', `${a.manager || pmMid(a, title) ? 'manager' : 'senior or lead'} title, no years stated: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${hers2.n}${hers2.of})`, 'required', Math.min(1, hers2.n / FT.seniorAssumedYears), { assumed: true });
       }
       if (a.yearsPreferred != null && a.yearsPreferred > (a.years ?? 0)) {
-        add('yearsPreferred', `prefers ${yrs(a.yearsPreferred)}: she has ${FT.herYears}`, 'preferred', Math.min(1, FT.herYears / a.yearsPreferred));
+        add('yearsPreferred', `prefers ${yrs(a.yearsPreferred)}: she has ${hers2.n}${hers2.of}`, 'preferred', Math.min(1, hers2.n / a.yearsPreferred));
       }
       // Degree: hers is a B.A. in Data Science (UC Berkeley, 2022). A required master's or PhD is a minimum
       // qualification she can't meet, so it also keeps the role out of Best and Good fit.
@@ -777,7 +909,8 @@ export function makeAnalyzer(cfg) {
     const sw = items.reduce((t, x) => t + x.w, 0);
     const sm = items.reduce((t, x) => t + x.w * x.met, 0);
     const skillItems = items.filter((x) => x.key === 'has' || x.key === 'gap').length;
-    const thin = !a.snippet && skillItems < FT.minSkillItems;
+    const pmThin = a.family === 'pm' && skillItems + (items.some((x) => /^years/.test(x.key) && !x.assumed) ? 1 : 0) < (FT.pm?.minItems ?? 2);
+    const thin = !a.snippet && (a.family === 'pm' ? pmThin : skillItems < FT.minSkillItems);
     const total = a.snippet || thin || !sw ? null : Math.round((100 * sm) / sw);
     const hasKeys = items.filter((x) => x.key === 'has').map((x) => x.skill);
     const missing = items.filter((x) => x.key === 'gap').map((x) => x.label.replace(/^missing /, '').replace(/ \((required|preferred)\)$/, ''));
@@ -786,7 +919,7 @@ export function makeAnalyzer(cfg) {
     const pay = worth.find((x) => x.key === 'pay');
     return {
       model: 'fit', total, fit: total, met: fx(sm), of: fx(sw), gate: a.fitGate, payMid: pay?.mid ?? null,
-      thin, note: note || (thin ? 'fit unknown: the posting names none of the tools or methods her resume can be checked against' : ''),
+      thin, note: note || (thin ? (a.family === 'pm' ? 'fit unknown: the posting names too little that her resume can be checked against' : 'fit unknown: the posting names none of the tools or methods her resume can be checked against') : ''),
       factors: [...items, ...worth], parts: [],
     };
   }
@@ -798,6 +931,7 @@ export function makeAnalyzer(cfg) {
   // a PhD, clearance, CPA, PMP or Six Sigma found gates as on full text. Years: the largest "N years" found.
   const PW = { found: 1, masters: 0.5, ...(cfg.adzuna?.probe?.weight || {}) }; // defaults: lib/adzuna-probe-core.mjs PROBE.weight
   function estimatedFit(job, a, probe) {
+    const hy = herYearsFor(a);
     const items = [];
     const add = (key, label, w, met, extra = {}) => items.push({ side: 'fit', key, label, req: 'unknown', w, met: fx(met), est: true, ...extra });
     const title = job.title || '';
@@ -825,9 +959,9 @@ export function makeAnalyzer(cfg) {
     const yrs = (n) => `${n}+ year${n === 1 ? '' : 's'}`;
     const src = a.yearsFrom ? ' (from Adzuna\'s search: the largest "N years" in the posting)' : '';
     if (a.years != null) {
-      add('years', a.years <= FT.herYears ? `asks ${yrs(a.years)}${src}: she has ${FT.herYears}` : `asks ${yrs(a.years)}${src}: she has ${FT.herYears} (${FT.herYears} of ${a.years})`, PW.found, Math.min(1, FT.herYears / a.years));
-    } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title)) {
-      add('years', `${a.manager ? 'manager' : 'senior or lead'} title, no "N years" found: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${FT.herYears})`, PW.found, Math.min(1, FT.herYears / FT.seniorAssumedYears), { assumed: true });
+      add('years', a.years <= hy.n ? `asks ${yrs(a.years)}${src}: she has ${hy.n}${hy.of}` : `asks ${yrs(a.years)}${src}: she has ${hy.n}${hy.of} (${hy.n} of ${a.years})`, PW.found, Math.min(1, hy.n / a.years));
+    } else if (a.senior || a.manager || leadRe.test(title) || levelRe.test(title) || pmMid(a, title)) {
+      add('years', `${a.manager || pmMid(a, title) ? 'manager' : 'senior or lead'} title, no "N years" found: counted as asking ${FT.seniorAssumedYears} (an assumption; she has ${hy.n}${hy.of})`, PW.found, Math.min(1, hy.n / FT.seniorAssumedYears), { assumed: true });
     }
     const has = (side) => found.some((x) => x.side === side);
     if (has('bachelor')) add('degree', "mentions a bachelor's degree: she has a B.A. in Data Science", PW.found, 1);
@@ -991,11 +1125,12 @@ export function makeAnalyzer(cfg) {
 export function jobGapNodes(cfgSkills = []) {
   const nodes = compileNodes(null, cfgSkills);
   const inTree = new Set(nodes.map((n) => n.cfgKey).filter(Boolean));
-  const tree = nodes.filter((n) => !n.owned && !n.baseLevel).map((n) => ({ ...n, tree: true }));
+  const trackOf = new Map(cfgSkills.filter((s) => s.track).map((s) => [s.key, s.track]));
+  const tree = nodes.filter((n) => !n.owned && !n.baseLevel).map((n) => ({ ...n, tree: true, ...(trackOf.has(n.cfgKey) ? { track: trackOf.get(n.cfgKey) } : {}) }));
   const extra = cfgSkills.filter((s) => s.has === false && !inTree.has(s.key)).map((s) => {
     let rx;
     try { rx = new RegExp(s.pattern, s.caseSensitive ? '' : 'i'); } catch { rx = /$^/; }
-    return { id: `x-${s.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, name: s.key, cfgKey: s.key, re: rx, altKeys: s.alt || [], owned: false, tree: false };
+    return { id: `x-${s.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, name: s.key, cfgKey: s.key, re: rx, altKeys: s.alt || [], owned: false, tree: false, ...(s.track ? { track: s.track } : {}) };
   });
   return [...tree, ...extra];
 }

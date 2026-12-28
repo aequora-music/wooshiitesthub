@@ -2,7 +2,7 @@
 // requirements vs her evidence (her bullets quoted word for word), 3 lead bullets, her skills lines
 // reordered for this posting (nothing added, nothing removed) and honest gaps. No model is called.
 import { matchRequirements, rankBullets } from './prep-core.mjs';
-import { requirementsText } from './analyze.mjs';
+import { requirementsText, onTrack } from './analyze.mjs';
 import { cityForJob, findCityItem } from './resume-tailor.mjs';
 
 const plain = (s) => String(s).replace(/\*\*/g, '');
@@ -61,7 +61,7 @@ export function reorderSkills(resumeSkills, postingText, skills) {
 export function buildAutoPrep(job, { resume, ev }, cfg) {
   const text = String(job.text || '');
   const req = requirementsText(text);
-  const requirements = text ? matchRequirements(text, ev, cfg.skills) : [];
+  const requirements = text ? matchRequirements(text, ev, cfg.skills.filter((s) => onTrack(s, job.family))) : [];
   // Lead bullets: overlap with the requirements, plus a boost for bullets cited as evidence above.
   const cited = new Map();
   for (const r of requirements) r.evidence.forEach((e, k) => {

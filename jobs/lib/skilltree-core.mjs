@@ -17,7 +17,7 @@
 //   6. The planner picks, step by step, the single skill level or pair of levels with the most value per (hours + 4
 //      per skill). Pairs win only on real synergy: a shared project, or roles that open only when both are filled.
 //   7. Every parameter is a prior. sensitivity() redraws them all at +/-50% and reports how often the top picks hold.
-import { requirementsText } from './analyze.mjs';
+import { itemLine, splitRunOn, requirementsText } from './analyze.mjs';
 import { NODES, QUESTS, BRANCHES, CLASSES, PROFILES, PROFILE_LABEL, LEVEL_NAMES } from './skilltree-catalog.mjs';
 
 export { NODES, QUESTS, BRANCHES, CLASSES, PROFILES, PROFILE_LABEL, LEVEL_NAMES };
@@ -43,9 +43,9 @@ export const SEV_LABEL = { R: 'required', P: 'preferred', A: 'listed next to a t
 const SEV_RANK = { R: 4, P: 3, A: 2, M: 1 };
 
 // ---------- reading postings ----------
-const PREF_HEAD = /\b(prefer\w*|nice[- ]to[- ]haves?|bonus|desired|desirable|ideal(ly)?|pluses|a plus|extra credit|stand out)\b/i;
-const REQ_HEAD = /\b(requirements?|required|minimum|basic qualifications|must[- ]haves?|what you('ll)? (need|bring)|you have|qualifications|you bring|about you)\b/i;
-const PREF_LINE = /\b(prefer\w*|a (big |huge |major )?plus|nice[- ]to[- ]have|bonus|ideally|desirable|familiarity (with|in)|exposure to|helpful|advantageous|not required|is an asset)\b/i;
+const PREF_HEAD = /\b(prefer\w*|nice if you have|great if you|great to have|nice[- ]to[- ]haves?|bonus|desired|desirable|ideal(ly)?|pluses|a plus|extra credit|stand out)\b/i;
+const REQ_HEAD = /\b(requirements?|required|minimum|basic qualifications|must[- ]haves?|what you(['’]ll)? (need|bring)|what we(['’]re| are) looking for|you have|qualifications|you bring|about you)\b/i;
+const PREF_LINE = /\b(prefer\w*|a (big |huge |major )?plus|nice[- ]to[- ]have|bonus|ideally|desirable|familiarity (with|in)|exposure to|helpful|advantageous|not required|is an asset|or (actively |currently )?pursuing|or working towards?)\b/i;
 const ALT_JOIN = /\bor\b|such as|e\.g\.|\blike\b|similar|equivalent|comparable|\bany\b|\betc\b|\//i;
 
 // A line can ask for one thing and prefer another ("CPA required; active status preferred", Dine Brands, Dec 27, 2026).
@@ -78,7 +78,7 @@ export function compileNodes(grow, cfgSkills = []) {
 // says required; a line that offers a tool she has as the
 // alternative ("Tableau, Looker or Power BI") makes it A; a mention outside the requirements is M. Strongest wins.
 export function jobNeeds(job, nodes, have) {
-  const text = String(job?.text || '');
+  const text = splitRunOn(job?.text);
   if (!text) return null;
   const out = {};
   const put = (id, s) => { if (!out[id] || SEV_RANK[s] > SEV_RANK[out[id]]) out[id] = s; };
@@ -90,7 +90,7 @@ export function jobNeeds(job, nodes, have) {
     const line = lines[i].trim();
     if (!line) continue;
     const hits = gaps.filter((n) => n.re.test(line) && !n.skipRe?.test(line));
-    const heading = i > 0 && !hits.length && (line.endsWith(':') || line.split(/\s+/).length <= 5);
+    const heading = i > 0 && !hits.length && !itemLine(line) && (line.endsWith(':') || line.split(/\s+/).length <= 5);
     if (heading) {
       if (PREF_HEAD.test(line)) pref = true;
       else if (REQ_HEAD.test(line)) pref = false;

@@ -16,11 +16,14 @@
   "credentials": [
    "CPA",
    "PMP",
-   "Six Sigma"
+   "Six Sigma",
+   "professional license (LCSW, RN, PE, attorney)",
+   "clinical trials"
   ],
   "notItems": [
    "stakeholders",
-   "Google Workspace"
+   "Google Workspace",
+   "project management"
   ],
   "minSkillItems": 1,
   "placeOrder": {
@@ -32,7 +35,13 @@
    "remote-unclear": 4
   },
   "payStep": 10000,
-  "applyTodayDays": 4
+  "applyTodayDays": 4,
+  "pm": {
+   "herYears": 2
+  },
+  "trackOrder": {
+   "pm": 0
+  }
  },
  "hire": {
   "_about": "Scoring v2 (Dec 2, 2026; docs/hireability-model.md): score = Chance x Worth / 100. Every number here is a prior, not a measurement (DECISIONS.md #18). herYears is a fact about her for Alex to confirm: her dated roles are Data Analytics Instructor (2025-2026), Business Intelligence Engineer Intern (2023) and Research Lab Manager (2021-2022); how an internship and teaching count is the employer's call. Sections use applyMinScore, strongMinScore and checkMinScore, fixed numbers set once from the Dec 2 before/after run (PROGRESS.md).",
@@ -185,6 +194,12 @@
  },
  "titleGroups": [
   {
+   "name": "project and program management",
+   "points": 30,
+   "family": "pm",
+   "pattern": "^(?!.*\\b(data|bi|business intelligence|reporting) (analyst|scientist|engineer|developer)\\b).*?(?:\\b(projects?|programs?|programme|portfolio) (management|manager|mgr|coordinator|co-ordinator|specialist|associate|administrator|lead|assistant|planner|officer)\\b|\\bprojects? analyst\\b|\\bscrum master\\b|\\bpmo (analyst|manager|coordinator|specialist|associate|lead|administrator)\\b|\\b(analyst|manager|coordinator|specialist|associate|lead),? pmo\\b|\\b(implementation|onboarding) (project |program )?(manager|coordinator|specialist|consultant|associate|lead)\\b|\\bdelivery manager\\b|\\b(manager|coordinator|specialist|associate|lead),? (special )?(projects?|programs?)\\b|\\b(projects?|programs?) (and|&) \\w+ (manager|coordinator|specialist)\\b)"
+  },
+  {
    "name": "core analyst",
    "points": 30,
    "pattern": "\\b(data|reporting|insights?|product|marketing|growth|bi|business intelligence|analytics|people|hr|customer|consumer|revenue|sales|financial planning|fp&a|operations data|commercial|content|audience|media|healthcare data|clinical data|digital) (data )?analyst\\b|\\banalyst,? (data|analytics|business intelligence|bi|insights|reporting)\\b|\\bdata analytics (analyst|specialist|associate)\\b|\\banalytics (specialist|associate)\\b"
@@ -228,11 +243,11 @@
  "titleOut": [
   {
    "reason": "teaching or coaching",
-   "pattern": "\\b(instructor|teacher|tutor|trainer|coach|teaching assistant|curriculum|mentor|captain|professor|lecturer|faculty)\\b|\\bTA\\b"
+   "pattern": "\\b(instructor|teacher|tutor|trainer|coach|teaching assistant|curriculum|mentor|captain|professor|lecturer|faculty)\\b|\\bTA\\b|\\bafter[- ]?school\\b"
   },
   {
    "reason": "fellowship, internship or program",
-   "pattern": "\\b(fellow|fellowship|apprentice|apprenticeship|interns?|internship|co-?op|graduate program|rotational program|summer analyst)\\b"
+   "pattern": "\\b(fellow|fellowship|apprentice|apprenticeship|interns?|internship(?! programs? (?:manager|coordinator|specialist)\\b)|co-?op|graduate program|rotational program|summer analyst)\\b"
   },
   {
    "reason": "part-time or volunteer",
@@ -252,7 +267,7 @@
   },
   {
    "reason": "too senior (title)",
-   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner|manager|mgr)\\b",
+   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner(?! programs?\\b)|manager|mgr)\\b",
    "model": "points"
   },
   {
@@ -262,7 +277,7 @@
   {
    "reason": "too senior (title)",
    "model": "hire",
-   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner)\\b"
+   "pattern": "\\b(avp|svp|evp|assistant vice president|staff|principal|director|head of|vp|vice president|chief|distinguished|fellow|partner(?! programs?\\b))\\b"
   },
   {
    "reason": "other profession: software, devops or hardware engineering",
@@ -841,7 +856,8 @@
    "key": "forecasting / ML modeling",
    "pattern": "forecast|machine learning|predictive model",
    "weight": 0,
-   "has": true
+   "has": true,
+   "track": "data"
   },
   {
    "key": "Alteryx",
@@ -877,7 +893,7 @@
   },
   {
    "key": "Epic (health records)",
-   "pattern": "\\bEpic\\b(?! Games)|Epic Clarity|\\bCaboodle\\b|\\bCogito\\b",
+   "pattern": "\\bEpic\\b(?! Games| Universe)|Epic Clarity|\\bCaboodle\\b|\\bCogito\\b",
    "caseSensitive": true,
    "weight": 0,
    "has": true,
@@ -1087,6 +1103,133 @@
     "Tableau",
     "Power BI"
    ]
+  },
+  {
+   "key": "Agile / Scrum",
+   "pattern": "\\bagile\\b|\\bscrum\\b|\\bkanban\\b|\\bsprints?\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "timelines and deadlines",
+   "pattern": "\\b(project|program|work) ?(plans?|planning|timelines?|schedul\\w+|deliverables?|milestones?)\\b|\\btimelines?\\b|\\bmilestones?\\b|\\bdeadlines?\\b|\\bon[- ]time\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "training and workshops",
+   "pattern": "\\b(teach|teaching|taught|facilitat\\w+|workshops?)\\b|\\btrain(ing)? (and \\w+ )?(users|staff|teams?|clients?|customers?|employees|colleagues|stakeholders|volunteers|students)\\b|\\btraining (sessions?|materials?|programs?|content|delivery)\\b|\\b(deliver|lead|conduct|provide|develop|create|run|coordinate|design|support)(s|ing)? [^.\\n]{0,40}\\b(training|onboarding)\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "project management",
+   "pattern": "\\b(project|program) (management|coordination)\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "MS Project / Smartsheet",
+   "pattern": "\\b(ms|microsoft) project\\b|\\bsmartsheets?\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm",
+   "alt": [
+    "Jira"
+   ]
+  },
+  {
+   "key": "Asana / monday.com / Trello",
+   "pattern": "\\basana\\b|\\bmonday\\.com\\b|\\btrello\\b|\\bwrike\\b|\\bclickup\\b|\\bworkfront\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm",
+   "alt": [
+    "Jira"
+   ]
+  },
+  {
+   "key": "Confluence",
+   "pattern": "\\bconfluence\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm",
+   "alt": [
+    "Jira"
+   ]
+  },
+  {
+   "key": "machine learning projects",
+   "pattern": "machine learning|predictive model|\\bMLOps\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "professional license (LCSW, RN, PE, attorney)",
+   "pattern": "\\blicen[sc]ed (?:clinical|marriage|professional (?:clinical )?counselor|psychologist|architect|attorney|(?:professional )?engineer|vocational nurse|practical nurse)|\\bLCSW\\b|\\bLMFT\\b|\\bLPCC\\b|\\bBCBA\\b|\\bregistered nurse\\b|\\b(?:RN|nursing|clinical|medical|PE) licen[sc]e\\b|\\blicen[sc]e to practice\\b|\\bprofessional engineer(?:ing)? (?:licen[sc]e|registration|\\(PE\\))|\\bactive (?:state )?bar (?:membership|admission)\\b|\\bmember of the (?:state |california )?bar\\b|\\bJuris Doctor\\b|\\bcurrent licen[sc]e in good standing\\b|\\blicensing board\\b",
+   "weight": 0,
+   "has": true
+  },
+  {
+   "key": "budget ownership",
+   "pattern": "\\bbudgets?\\b|\\bbudgeting\\b|\\bp&l\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "vendor management",
+   "pattern": "\\b(?:vendor|supplier|subcontractor|third[- ]party)s?(?:\\/\\w+| and \\w+)?[- ](?:management(?! position)|relationships?|relations|performance|contracts?|selection|oversight|negotiations?|onboarding|governance|coordination|deliverables|portfolios?)\\b|\\b(?:manag(?:e|es|ed|ing)|own|owns|oversee|oversees|overseeing|negotiat\\w+|select|selecting|coordinat(?:e|es|ing)|monitor|monitoring|utiliz\\w+|led|lead|leading|(?:experience|experienced) (?:in )?working with)\\b[^.;\\n]{0,45}\\b(?:vendors|suppliers|subcontractors|contractors|third[- ]part(?:y|ies))\\b|\\bprocurement\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "risk management",
+   "pattern": "\\brisk (management|mitigation|registers?|logs?|assessments?)\\b|\\b(identify|mitigat\\w+|manag\\w+|track\\w*|resolv\\w+)[^.;\\n]{0,40}\\brisks?\\b|\\braid logs?\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "change management",
+   "pattern": "\\bchange management\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "Scrum certification (CSM, SAFe)",
+   "pattern": "\\bcertified scrum\\b|\\bcsm\\b(?=[^\\n]{0,60}\\b(certif\\w*|pmp|scrum|psm)\\b)|\\bpsm\\b|\\bpmi-acp\\b|\\bscaled agile\\b|\\bsafe (certif\\w*|agilist|scrum)\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "CAPM",
+   "pattern": "\\bcapm\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "software delivery (SDLC)",
+   "pattern": "\\bsdlc\\b|\\bsoftware (development|delivery|implementation) (life ?cycle|lifecycle|projects?)\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
+  },
+  {
+   "key": "clinical trials",
+   "pattern": "\\bclinical (trials?|research|studies|operations)\\b",
+   "weight": 0,
+   "has": true,
+   "track": "pm"
   }
  ],
  "industries": [
@@ -1131,6 +1274,16 @@
  "adzuna": {
   "param": "title_only",
   "what": [
+   "project manager",
+   "project coordinator",
+   "program manager",
+   "program coordinator",
+   "project specialist",
+   "program specialist",
+   "project analyst",
+   "program analyst",
+   "scrum master",
+   "implementation manager",
    "data analyst",
    "business intelligence",
    "bi analyst",
@@ -1199,6 +1352,7 @@
   ],
   "radiusMiles": 50,
   "jobCategoryCodes": [
+   "0340",
    "0343",
    "1515",
    "1530",
@@ -1210,6 +1364,12 @@
  },
  "himalayas": {
   "what": [
+   "project manager",
+   "project coordinator",
+   "program manager",
+   "program coordinator",
+   "scrum master",
+   "implementation manager",
    "data analyst",
    "business intelligence",
    "bi analyst",
@@ -1222,6 +1382,22 @@
   "_note": "Remote US jobs from https://himalayas.app/api (keyless). Each term costs up to `pages` requests of 20 jobs. Terms: Apply links stay unchanged, the app credits Himalayas, jobs are not republished."
  },
  "manualSearches": [
+  {
+   "label": "LinkedIn: project manager, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=project%20manager&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "LinkedIn: project coordinator OR program coordinator, LA, past 24 h",
+   "url": "https://www.linkedin.com/jobs/search/?keywords=%22project%20coordinator%22%20OR%20%22program%20coordinator%22&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
+  },
+  {
+   "label": "Indeed: project manager, LA, last 24 h",
+   "url": "https://www.indeed.com/jobs?q=project+manager&l=Los+Angeles%2C+CA&fromage=1&sort=date"
+  },
+  {
+   "label": "Indeed: project coordinator, LA, last 24 h",
+   "url": "https://www.indeed.com/jobs?q=project+coordinator&l=Los+Angeles%2C+CA&fromage=1&sort=date"
+  },
   {
    "label": "LinkedIn: data analyst, LA, past 24 h",
    "url": "https://www.linkedin.com/jobs/search/?keywords=data%20analyst&location=Los%20Angeles%2C%20California%2C%20United%20States&f_TPR=r86400&sortBy=DD"
@@ -1264,6 +1440,8 @@
   "_about": "Workday employer sites (DECISIONS #26). Employers: config/workday.json. Each employer: 1 call for its location filters, then each term inside its LA / OC locations (pages of 20), then up to maxDetails new postings opened (opened ones are cached in data/workday-cache.json); paceMs between two calls to one employer. A 429 pauses that employer's Workday server (wd1, wd5…) for the run and for cooldownHours, and employers on other servers go on; a 401, 403 or 5xx stops that employer. remote: also search its Remote locations.",
   "enabled": true,
   "terms": [
+   "project",
+   "program",
    "analyst",
    "data"
   ],
@@ -1272,5 +1450,13 @@
   "maxDetails": 10,
   "remote": false,
   "cooldownHours": 6
- }
+ },
+ "pmOut": [
+  {
+   "reason": "project role in construction or building trades",
+   "title": "\\b(construction|civil|mep|structural|roofing|solar|hvac|electrical|plumbing|landscap\\w*|superintendent|estimator|tenant improvement|land development|remediation|geotech\\w*|paving|concrete|glazing|façade|drywall|telecom|osp|fiber)\\b",
+   "text": "\\b(construction|civil|mep|structural|roofing|solar|hvac|plumbing|landscap\\w*|superintendents?|subcontractors?|submittals?|procore|bluebeam|rfis?|general contractors?|tenant improvements?|land development|remediation|geotech\\w*|change orders?|as-builts?|building codes?|primavera|osha|punch ?lists?)\\b",
+   "min": 3
+  }
+ ]
 }

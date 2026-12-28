@@ -68,6 +68,7 @@ export function validateSearch(c) {
       if (typeof g?.name !== 'string' || !g.name.trim()) err(`titleGroups[${i}].name`, 'needs a name');
       num(`titleGroups[${i}].points`, g?.points, -50, 100);
       rx(`titleGroups[${i}].pattern`, g?.pattern);
+      if (g?.family != null && !['data', 'pm', 'adjacent'].includes(g.family)) err(`titleGroups[${i}].family`, 'must be data, pm or adjacent');
     });
     if (c.titleGroups.every((g) => g?.disabled)) err('titleGroups', 'switch on at least one title group');
   }
@@ -107,6 +108,11 @@ export function validateSearch(c) {
   if (!isObj(c.bonuses)) err('bonuses', 'is missing');
   else for (const [k, v] of Object.entries(c.bonuses)) num(`bonuses.${k}`, v, 0, 100);
   strList('industries', c.industries, { min: 1, label: 'industry' });
+  // Project roles in a trade she has no background in (Dec 27, 2026). Optional.
+  if (c.pmOut != null) {
+    if (!Array.isArray(c.pmOut)) err('pmOut', 'must be a list');
+    else c.pmOut.forEach((o, i) => { if (typeof o?.reason !== 'string' || !o.reason.trim()) err(`pmOut[${i}].reason`, 'needs a reason'); rx(`pmOut[${i}].title`, o?.title); rx(`pmOut[${i}].text`, o?.text); if (o?.min != null) num(`pmOut[${i}].min`, o.min, 1, 20); });
+  }
   strList('preferredIndustries', c.preferredIndustries || []);
   if (!Array.isArray(c.pastTies)) err('pastTies', 'must be a list');
   else c.pastTies.forEach((t, i) => rx(`pastTies[${i}].pattern`, t?.pattern));
@@ -117,6 +123,7 @@ export function validateSearch(c) {
     rx(`skills[${i}].pattern`, s?.pattern, s?.caseSensitive ? '' : 'i');
     num(`skills[${i}].weight`, s?.weight, 0, 20);
     if (![true, false, 'adjacent'].includes(s?.has)) err(`skills[${i}].has`, 'must be true, false or "adjacent"');
+    if (s?.track != null && !['pm', 'data'].includes(s.track)) err(`skills[${i}].track`, 'must be pm or data, or left out');
   });
 
   numMap('tiers', c.tiers, ['applyTodayMinScore', 'applyTodayMaxAgeHours', 'strongMinScore', 'stretchMinScore'], 0, 10000);
@@ -133,6 +140,8 @@ export function validateSearch(c) {
     if (!isObj(ft)) err('fit', 'must be a settings block');
     else {
       if (ft.herYears != null) num('fit.herYears', ft.herYears, 0, 40);
+      if (ft.pm != null) { if (!isObj(ft.pm)) err('fit.pm', 'must be a settings block'); else { if (ft.pm.herYears != null) num('fit.pm.herYears', ft.pm.herYears, 0, 40); if (ft.pm.minItems != null) num('fit.pm.minItems', ft.pm.minItems, 0, 20); } }
+      if (ft.trackOrder != null) { if (!isObj(ft.trackOrder)) err('fit.trackOrder', 'must be a settings block'); else for (const [k, v] of Object.entries(ft.trackOrder)) num(`fit.trackOrder.${k}`, v, 0, 9); }
       if (ft.seniorAssumedYears != null) num('fit.seniorAssumedYears', ft.seniorAssumedYears, 1, 40);
       for (const k of ['best', 'good', 'qualified']) if (ft[k] != null) num(`fit.${k}`, ft[k], 0, 100);
       if (ft.best != null && ft.good != null && ft.good > ft.best) err('fit.good', 'must not be above "best"');

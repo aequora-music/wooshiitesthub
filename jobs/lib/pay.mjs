@@ -25,6 +25,11 @@ const RANGE = new RegExp(String.raw`(?:USD\s*)?\$\s?${NUM}${UNIT}\s*(?:USD)?\s*(
 // One stated hourly rate ("Pay Rate: $71.50/hr W2"), read only next to a pay word. A starting rate says nothing about
 // the most it pays, and overtime or shift extras aren't the pay.
 const RATE = /\b(?:pay|rate|compensation|wage|salary)\b([^$\n.]{0,40})\$\s?(\d{2,3}(?:\.\d+)?)(\+?)\s*(?:\/|per\s+|an?\s+)?\s*(?:hours?|hrs?)\b(\+?)/gi;
+// "Hourly salary range: 35.50 - 53.80" (UCLA Health, Dec 27, 2026): no dollar signs, so only right after those words.
+const BARE = /\bhourly\s+(?:(?:salary|pay|wage|rate|base)\s+)*(?:range|rate)s?\s*:?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:-|–|—|to)\s*(\d{2,3}(?:\.\d{1,2})?)(?![\d,%])/gi;
+// "USA, CA, Santa Monica - 70,400.00 - 97,400.00 USD annually" (every Amazon posting, Dec 27, 2026): the currency comes after.
+// Several places can be listed; the California line wins, else the highest.
+const USD_AFTER = /([^\n]{0,60}?)(\d{2,3}(?:,\d{3})?(?:\.\d{1,2})?)\s*(?:-|–|—|to)\s*(\d{2,3}(?:,\d{3})?(?:\.\d{1,2})?)\s*USD\s*(annually|per year|a year|yearly|hourly|per hour|an hour)/gi;
 const NOT_THE_RATE = /start|from|minimum|at least|overtime|shift|differential|bonus|stipend|bill/i;
 
 const toNum = (n, k) => {
@@ -55,6 +60,16 @@ export function parsePayFromText(text) {
     if (period === 'hour' && (hi < 10 || hi > 400)) continue;
     if (lo > hi || hi > lo * 4) continue; // not a pay range (or nonsense)
     found.push(makePay(lo, hi, period, { from: 'text' }));
+  }
+  if (!found.length) {
+    const rows = [...text.matchAll(USD_AFTER)].map((m) => ({ ca: /\bCA\b|California/.test(m[1]), lo: toNum(m[2]), hi: toNum(m[3]), period: /hour/i.test(m[4]) ? 'hour' : 'year' }))
+      .filter((x) => x.lo <= x.hi && x.hi <= x.lo * 4 && (x.period === 'hour' ? x.hi >= 10 && x.hi <= 400 : x.hi >= 20000 && x.hi <= 1000000));
+    const use = rows.some((x) => x.ca) ? rows.filter((x) => x.ca) : rows;
+    for (const x of use) found.push(makePay(x.lo, x.hi, x.period, { from: 'text' }));
+  }
+  if (!found.length) for (const m of text.matchAll(BARE)) {
+    const lo = Number(m[1]), hi = Number(m[2]);
+    if (lo >= 10 && hi <= 400 && lo <= hi && hi <= lo * 4) found.push(makePay(lo, hi, 'hour', { from: 'text' }));
   }
   if (!found.length) for (const m of text.matchAll(RATE)) {
     const v = Number(m[2]);

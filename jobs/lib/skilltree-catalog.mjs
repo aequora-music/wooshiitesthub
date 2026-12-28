@@ -27,6 +27,7 @@ export const BRANCHES = [
 
 // Career classes, by title. First match wins; the last one catches everything.
 export const CLASSES = [
+  { id: 'pm', name: 'Project / Program', icon: '📋', re: /\b(projects?|programs?) (manage(r|ment)|coordinator|specialist|associate|administrator|analyst|lead)\b|scrum master|\bpmo\b|implementation (manager|specialist|consultant|coordinator)/i },
   { id: 'ae', name: 'Analytics Engineer', icon: '🧱', re: /analytics engineer|data engineer|data platform|dbt developer/i },
   { id: 'ds', name: 'Data Scientist', icon: '🔬', re: /scien|machine learning|\bml\b/i },
   { id: 'product', name: 'Product / Growth Analyst', icon: '🧪', re: /\bproduct\b|growth|experimentation/i },

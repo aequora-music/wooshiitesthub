@@ -9,7 +9,8 @@ import { payText } from './report-core.mjs';
 import { applyPasted } from './posting-text-core.mjs';
 
 // The points model's title check (and the browser door's "read the posting text" check): a data word in the title.
-export const DATAISH = /data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
+// Project and program words joined on Dec 27, 2026 (the title groups still decide which of those titles stay).
+export const DATAISH = /\bprojects?\b|\bprogram(?:me)?s?\b|\bpmo\b|\bscrum\b|\bimplementation\b|\bonboarding\b|\bdelivery manager\b|data|analy|insight|intelligence|scien|quant|report|metric|\bbi\b|statistic|tableau|sql/i;
 export const DONE_STATUSES = ['applied', 'interview', 'offer'];
 // "check" = snippet only (Adzuna's 500 characters): looks promising, fit unverified until the full posting is read.
 export const TIERS = ['apply', 'strong', 'check', 'stretch', 'more'];
@@ -143,7 +144,7 @@ export async function huntCore(options) {
   step('rank', 'Ranking…');
   // Fit runs: by place (LA and San Diego first, remote last), then pay, then fit, then newest; a section's roles are
   // equals by fit. Other runs: by score.
-  kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder, an.fit.payStep) : (a, b) => b.score.total - a.score.total);
+  kept.sort(an.model === 'fit' ? fitOrder(an.fit.placeOrder, an.fit.payStep, an.fit.trackOrder) : (a, b) => b.score.total - a.score.total);
   // Apply today (fit runs): Best and Good fits posted within fit.applyTodayDays, as of the run. The app recounts at view time.
   const days = an.model === 'fit' ? an.fit.applyTodayDays : 0;
   const atMs = Date.parse(runAt) || Date.now();
@@ -169,7 +170,7 @@ function fitLine(kept) {
   const scored = kept.filter((j) => j.score?.total != null && !j.score?.estimated);
   const b = (lo, hi) => scored.filter((j) => j.score.total >= lo && j.score.total < hi).length;
   const thin = n((j) => j.score?.thin && !j.score?.estimated);
-  return `Score: fit = the share of what the posting asks that she has (each required item 1, each preferred item ½; years count as her 3 over the years asked). Fit measured on ${scored.length}: 90+ ${b(90, 101)}, 80–89 ${b(80, 90)}, 70–79 ${b(70, 80)}, under 70 ${b(0, 70)}. Not measured: snippets ${n((j) => j.a?.snippet)} (${n((j) => j.score?.estimated && j.score.total != null)} of them estimated from Adzuna's search)${thin ? ` + postings naming none of her checkable tools ${n((j) => j.score?.thin && !j.score?.estimated)}` : ''}.`;
+  return `Score: fit = the share of what the posting asks that she has (each required item 1, each preferred item ½; years count as hers over the years asked: 3, or 2 on project and program titles). Fit measured on ${scored.length}: 90+ ${b(90, 101)}, 80–89 ${b(80, 90)}, 70–79 ${b(70, 80)}, under 70 ${b(0, 70)}. Not measured: snippets ${n((j) => j.a?.snippet)} (${n((j) => j.score?.estimated && j.score.total != null)} of them estimated from Adzuna's search)${thin ? ` + postings naming none of her checkable tools ${n((j) => j.score?.thin && !j.score?.estimated)}` : ''}.`;
 }
 // Where the kept roles are, per section (fit runs list local roles first inside each section).
 function placeLine(kept, tiers) {

@@ -1,6 +1,6 @@
 // Pure parts of the prep step (no node: imports), shared by Node and the browser build:
 // work themes, requirement matching, bullet ranking, packet file names and prep-queue entries.
-import { requirementsText } from './analyze.mjs';
+import { requirementsText, onTrack } from './analyze.mjs';
 import { slugify } from './text.mjs';
 
 const plain = (s) => String(s).replace(/\*\*/g, '');
@@ -56,11 +56,13 @@ export function rankBullets(probe, ev, skills, n = 3) {
   const skillRes = skills.map((s) => ({ ...s, re: new RegExp(s.pattern, s.caseSensitive ? '' : 'i') }));
   const named = skillRes.filter((s) => s.has !== false && s.re.test(probe)).map((s) => s.key);
   const themes = Object.entries(THEMES).filter(([, re]) => re.test(probe)).map(([k]) => k);
+  const pmRole = /\b(?:project|program)s? (?:manage|coordinat)|\bscrum master\b/i.test(probe);
   const ranked = ev.filter((e) => e.where !== 'Skills' && e.where !== 'Extras' && e.where !== 'Education').map((e) => {
     const sk = skillRes.filter((s) => named.includes(s.key) && s.re.test(e.text)).length;
     const th = Object.entries(THEMES).filter(([k, re]) => themes.includes(k) && re.test(e.text)).length;
-    const handsOn = /Intelligence Engineer|Project/.test(e.where) ? 1.5 : 0;
-    const teaching = /Instructor|Lab Manager/.test(e.where) && !/train|teach|enable|curriculum/i.test(probe) ? 1 : 0;
+    // A project or program role is the other way round: running the lab program and the workshops is the evidence.
+    const handsOn = /Intelligence Engineer|Project/.test(e.where) && !pmRole ? 1.5 : 0;
+    const teaching = !pmRole && /Instructor|Lab Manager/.test(e.where) && !/train|teach|enable|curriculum/i.test(probe) ? 1 : 0;
     return { e, s: sk * 2 + th + handsOn - teaching };
   }).sort((a, b) => b.s - a.s).slice(0, n);
   return { named, themes, ranked };
@@ -76,7 +78,7 @@ export function queueEntry(j, ev, cfg) {
     id: j.id, file: packetFileName(j), company: j.company, title: j.title, pay: j.payText || 'not listed', location: `${j.locText} (${j.a.loc}, ${j.workplace})`,
     posted: j.postedAt ? j.postedAt.slice(0, 10) : `first seen ${j.firstSeen.slice(0, 10)}`, url: j.url, applyUrl: j.applyUrl, score: j.score.total, tier: j.tier,
     yearsAsked: j.a.years, matchedSkills: j.a.skills.matched, gapSkills: j.a.skills.gaps, tags: j.a.tags,
-    requirements: matchRequirements(j.text, ev, cfg.skills),
+    requirements: matchRequirements(j.text, ev, cfg.skills.filter((s) => onTrack(s, j.a.family))),
     postingText: j.text.slice(0, 12000), // 6,000 cut requirements off 5 of 32 postings on Dec 27, 2026
   };
 }
